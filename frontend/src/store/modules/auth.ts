@@ -9,7 +9,7 @@ export const useAuthStore = defineStore("app-auth", () => {
     token.value = newToken;
     isLogin.value = Boolean(newToken);
   };
-  const defaultPlayerInfo = ref({
+  const playerInfo = ref<Game.PlayerInfo>({
     id: 0,
     name: "神秘人",
     sect: "未知",
@@ -23,10 +23,15 @@ export const useAuthStore = defineStore("app-auth", () => {
     avatar: "/imgs/avatar/default2.png",
   });
 
+  const setPlayerInfo = (newPlayerInfo: Game.PlayerInfo) => {
+    playerInfo.value = newPlayerInfo;
+  };
+
   return {
     token,
     isLogin,
-    defaultPlayerInfo,
+    playerInfo,
     setToken,
+    setPlayerInfo,
   };
 });

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import { useAuthStore } from "./store/modules/auth";
 import CommandPanel from "./components/CommandPanel.vue";
+import TypingText from "./components/common/TypingText.vue";
 
 let websocket: WebSocket | null = null;
 const authStore = useAuthStore();
@@ -18,6 +19,51 @@ const authLogin = () => {
   }
 };
 
+// 定义消息对象接口
+interface MessageItem {
+  id: number;
+  text: string;
+  isVisible: boolean;
+  isComplete: boolean;
+}
+
+// 存储消息列表
+const messages = ref<MessageItem[]>([]);
+let messageId = 0;
+
+// 添加消息的函数
+const addTypedMessage = (text: string) => {
+  const newMessage: MessageItem = {
+    id: messageId++,
+    text,
+    isVisible: false,
+    isComplete: false,
+  };
+
+  if (messages.value) {
+    // 如果是第一条消息，直接显示
+    if (messages.value.length === 0) {
+      newMessage.isVisible = true;
+    }
+    messages.value.push(newMessage);
+  }
+};
+// 处理消息打印完成事件
+const handleTypingComplete = (messageId: number) => {
+  if (messages.value) {
+    const messageIndex = messages.value.findIndex(
+      (msg) => msg.id === messageId
+    );
+    const nextMessageIndex = messageIndex + 1;
+    if (messages.value.length > nextMessageIndex) {
+      const nextMsg = messages.value[nextMessageIndex];
+      if (nextMsg) {
+        nextMsg.isVisible = true;
+      }
+    }
+  }
+};
+
 onMounted(() => {
   // 当组件挂载时，连接 WebSocket 服务器
   websocket = new WebSocket("ws://localhost:8765");
@@ -27,6 +73,42 @@ onMounted(() => {
   };
   websocket.onmessage = (event) => {
     console.log("收到服务器消息:", event.data);
+    try {
+      const data: Game.ServerMessage = JSON.parse(event.data);
+      addTypedMessage(data.message);
+      if (data.type === "player_info") {
+        console.log("收到服务器玩家信息:", data);
+        authStore.setPlayerInfo(data.data);
+      }
+      if (data.type === "player_action") {
+        console.log("收到服务器玩家操作:", data);
+      }
+      if (data.type === "message") {
+        console.log("收到服务器消息:", data.message);
+      }
+      if (data.type === "player_death") {
+        console.log("收到服务器玩家死亡:", data);
+        authStore.setPlayerInfo({
+          id: 0,
+          name: "神秘人",
+          sect: "未知",
+          hp: 0,
+          maxHp: 100,
+          mp: 0,
+          maxMp: 100,
+          exp: 0,
+          level: 1,
+          money: 0,
+          avatar: "/imgs/avatar/default2.png",
+        });
+      }
+      if (data.type === "player_respawn") {
+        console.log("收到服务器玩家复活:", data);
+        authStore.setPlayerInfo(data.data);
+      }
+    } catch (error) {
+      console.error("解析服务器消息失败:", error);
+    }
   };
 });
 onUnmounted(() => {
@@ -50,18 +132,18 @@ onUnmounted(() => {
           <div class="w-8 h-8 rounded-full bg-gray-600 overflow-hidden">
             <img
               id="character-avatar"
-              :src="authStore.defaultPlayerInfo.avatar"
-              :alt="authStore.defaultPlayerInfo.name"
+              :src="authStore.playerInfo.avatar"
+              :alt="authStore.playerInfo.name"
               class="w-full h-full object-cover"
               onerror="this.onerror=null; this.src='/imgs/avatar/default2.png';"
             />
           </div>
           <div class="">
-            <div id="character-name" class="text-xs font-semibold">
-              {{ authStore.defaultPlayerInfo.name }}
+            <div class="text-xs font-semibold">
+              {{ authStore.playerInfo.name }}
             </div>
-            <div id="character-level" class="text-xs text-text-secondary">
-              境界: {{ authStore.defaultPlayerInfo.level }}
+            <div class="text-xs text-text-secondary">
+              境界: {{ authStore.playerInfo.level }}
             </div>
           </div>
         </div>
@@ -69,17 +151,13 @@ onUnmounted(() => {
         <div>
           <div class="text-xs text-text-secondary mb-1">气血</div>
           <div class="text-sm font-semibold" id="health-value">
-            {{ authStore.defaultPlayerInfo.hp }}/{{
-              authStore.defaultPlayerInfo.maxHp
-            }}
+            {{ authStore.playerInfo.hp }}/{{ authStore.playerInfo.maxHp }}
           </div>
         </div>
         <div>
           <div class="text-xs text-text-secondary mb-1">灵力</div>
           <div class="text-sm font-semibold" id="mana-value">
-            {{ authStore.defaultPlayerInfo.mp }}/{{
-              authStore.defaultPlayerInfo.maxMp
-            }}
+            {{ authStore.playerInfo.mp }}/{{ authStore.playerInfo.maxMp }}
           </div>
         </div>
         <div class="flex items-center space-x-4">
@@ -101,21 +179,20 @@ onUnmounted(() => {
       <!-- 文字内容区域 - 类似小说阅读排版 -->
       <div class="rounded-lg p-6 mud-panel">
         <div class="font-serif text-content text-text-primary space-y-4">
-          <!-- 初始提示文字 -->
-          <p>
-            你缓缓睁开双眼，发现自己身处一个简陋的草屋之中。透过斑驳的木窗，阳光透过竹叶洒落在泥土地面上，形成点点光斑。
-          </p>
-          <p>
-            你的记忆有些模糊，只记得自己是青牛镇的一名普通少年，因机缘巧合踏上了修仙之路。昨日，你在山中采药时遇到一位仙风道骨的老者，他说你根骨奇佳，是难得的修仙之才。
-          </p>
-          <p>
-            老者离开了，但他留下的话语一直在你脑海中回荡："修仙之路，逆天而行，需经历千劫万难。若你有此决心，三日后清晨，来青牛山山顶找我。"
-          </p>
-          <p>
-            今天正是第三天，你站在人生的十字路口。是继续平凡的生活，还是踏上未知的修仙之旅？
-          </p>
+          <template v-if="messages && messages.length > 0">
+            <div
+              v-for="message in messages"
+              :key="message.id"
+              class="typing-message-wrapper"
+            >
+              <TypingText
+                :text="message.text"
+                v-if="message.isVisible"
+                @complete="handleTypingComplete(message.id)"
+              />
+            </div>
+          </template>
         </div>
-
         <!-- 可交互选项区域 -->
         <div class="mt-8 space-y-3">
           <button
@@ -140,10 +217,8 @@ onUnmounted(() => {
       </div>
     </main>
 
-    <!-- 底部区域 - 固定高度128px -->
-    <footer
-      class="h-24 bg-dark text-text-primary fixed bottom-0 left-0 right-0 z-40 pa-2"
-    >
+    <!-- 底部区域-->
+    <footer class="h-24 bg-dark fixed bottom-0 left-0 right-0 z-40 pa-2">
       <CommandPanel />
     </footer>
   </div>

@@ -29,7 +29,7 @@ class Player:
     async def send_message(self, message: str):
         """向玩家发送消息"""
         try:
-            await self.websocket.send(json.dumps({"type": "message", "content": message}))
+            await self.websocket.send(json.dumps({"type": "message", "message": message}))
         except websockets.exceptions.ConnectionClosed:
             logger.warning(f"玩家 {self.name} 连接已关闭")
 
