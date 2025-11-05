@@ -1,12 +1,12 @@
 <template>
   <div
     class="text-left whitespace-pre-wrap word-break-break-word"
-    v-html="displayedText"
+    v-html="formattedDisplayedText"
   ></div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from "vue";
+import { ref, computed, onMounted, onUnmounted } from "vue";
 
 // Props定义
 const props = defineProps<{
@@ -18,6 +18,16 @@ const emit = defineEmits<{ complete: [] }>();
 const displayedText = ref("");
 const isComplete = ref(false);
 let typeInterval: number | null = null;
+
+// 格式化文本以确保HTML中正确显示换行符和空格
+const formattedDisplayedText = computed(() => {
+  if (!displayedText.value) return '';
+  
+  // 只替换换行符为<br>，保持空格格式通过CSS的white-space: pre-wrap控制
+  // 这种方式更好，因为CSS已经设置了pre-wrap，不需要将所有空格替换为&nbsp;
+  return displayedText.value
+    .replace(/\n/g, '<br>');
+});
 
 // 打字机效果实现
 const startTyping = () => {
@@ -64,4 +74,11 @@ defineExpose({
   },
 });
 </script>
-<style scoped></style>
+<style scoped>
+/* 确保文本格式正确显示 */
+:deep(.text-left) {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+}
+</style>

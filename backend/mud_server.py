@@ -27,8 +27,10 @@ class Player:
         self.inventory = []
     
     async def send_message(self, message: str):
-        """向玩家发送消息"""
+        """向玩家发送消息，确保换行符和空格正确显示"""
         try:
+            # 确保消息内容中的换行符和空格被保留
+            # JSON序列化会自动处理转义，我们只需要确保原始格式被保留
             await self.websocket.send(json.dumps({"type": "message", "message": message}))
         except websockets.exceptions.ConnectionClosed:
             logger.warning(f"玩家 {self.name} 连接已关闭")
@@ -127,6 +129,8 @@ class MUDGame:
                 await self.show_room(player)
             elif command == "status":
                 await player.send_message(f"姓名: {player.name}, 生命值: {player.health}, 位置: {player.current_room}")
+            elif command == "test_format":
+                await self.test_text_formatting(player)
             else:
                 await player.send_message(f"未知命令: {command}")
                 await self.show_help(player)
@@ -144,16 +148,16 @@ class MUDGame:
         await player.send_message(description)
     
     async def show_help(self, player: Player):
-        """显示帮助信息"""
-        help_text = """
-可用命令:
-- help: 显示此帮助信息
-- look: 查看当前房间
-- go <方向>: 移动 (如: go 北, go 南)
-- status: 查看玩家状态
-"""
+        """显示帮助信息，使用格式化文本确保格式正确"""
+        # 使用显式的换行符和缩进，确保格式在客户端正确显示
+        help_text = ("\n可用命令:\n"
+                    "       - help: 显示此帮助信息\n"
+                    "       - look: 查看当前房间\n"
+                    "       - go <方向>: 移动 (如: go 北, go 南)\n"
+                    "       - status: 查看玩家状态\n"
+                    "       - test_format: 测试文本格式显示\n") 
         await player.send_message(help_text)
-
+        
 
 async def main():
     """主函数"""

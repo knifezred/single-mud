@@ -25,6 +25,26 @@ declare namespace Game {
     money: number;
   }
 
+  /**
+   * 客户端可执行的命令
+   */
+  type ClientCommand = "help" | "look" | "go" | "status" | "save";
+  /**
+   * 客户端发送的消息接口
+   */
+  interface ClientMessage {
+    /**
+     * 命令内容
+     */
+    command: ClientCommand;
+
+    /** 可选的目标信息 */
+    target?: string;
+
+    /** 可选的参数信息 */
+    params?: Record<string, any>;
+  }
+
   interface ServerMessage {
     type:
       | "message"
@@ -36,13 +56,20 @@ declare namespace Game {
       | "player_respawn";
     message: string;
     data: any;
-    action: PlayerAction[];
+    actions: PlayerAction[];
     timestamp: number;
   }
 
   /** Player action */
   interface PlayerAction {
-    type: "move" | "attack" | "use_item" | "chat";
+    type: "move" | "attack" | "use" | "chat";
     target: string;
+  }
+
+  interface MessageItem {
+    id: number;
+    text: string;
+    isVisible: boolean;
+    isComplete: boolean;
   }
 }
