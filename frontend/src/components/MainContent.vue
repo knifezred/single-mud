@@ -63,7 +63,7 @@ watch(
 
 <template>
   <!-- 文字内容区域 - 类似小说阅读排版 -->
-  <div class="rounded-lg p-6 w-full">
+  <div class="rounded-lg p-6">
     <div
       class="font-serif text-content text-text-primary space-y-4"
       ref="contentAreaRef"
@@ -76,10 +76,6 @@ watch(
             @complete="handleTypingComplete(message.id)"
           />
         </div>
-      </template>
-      <template v-else>
-        <!-- 可以添加一个空状态提示 -->
-        <div class="text-text-secondary text-center py-4">暂无消息</div>
       </template>
     </div>
     <!-- 可交互选项区域 -->

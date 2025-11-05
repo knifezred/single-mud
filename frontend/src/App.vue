@@ -35,7 +35,7 @@ onUnmounted(() => {
 
 <template>
   <!-- 整体flex容器 - 100vh高度 -->
-  <div class="flex flex-col min-h-screen max-h-screen overflow-hidden">
+  <div class="flex flex-col min-h-screen max-h-screen overflow-hidden w-100vw">
     <!-- 顶部信息栏 - 固定高度64px -->
     <header
       class="h-16 bg-dark text-text-primary flex items-center justify-between px-4 border-b border-surface-700 shadow-md fixed top-0 left-0 right-0 z-50 py-2"
@@ -85,7 +85,7 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <!-- 主内容区 - 文字显示区域 - 填充剩余空间并可滚动 -->
+    <!-- 主内容区 - 文字显示区域-->
     <main
       class="flex-1 pt-20 pb-36 bg-bg text-text-primary container mx-auto overflow-y-auto"
       id="game-content-area"
