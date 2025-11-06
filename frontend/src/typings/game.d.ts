@@ -28,7 +28,17 @@ declare namespace Game {
   /**
    * 客户端可执行的命令
    */
-  type ClientCommand = "help" | "look" | "go" | "status" | "save";
+  type ClientCommand =
+    | "help"
+    | "look"
+    | "go"
+    | "fight"
+    | "skill"
+    | "bag"
+    | "status"
+    | "save"
+    | "login"
+    | "logout";
   /**
    * 客户端发送的消息接口
    */

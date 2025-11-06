@@ -25,7 +25,7 @@ pip install -r requirements.txt
 python run_server.py
 
 # 方式2：直接运行
-python mud_server.py
+python main.py
 ```
 
 服务器将启动在 `ws://localhost:8765`
@@ -49,7 +49,7 @@ python test_client.py
 
 ```
 single-mud/
-├── mud_server.py      # 主服务器文件
+├── main.py            # 主服务器文件
 ├── run_server.py      # 启动脚本
 ├── test_client.py     # 测试客户端
 ├── requirements.txt   # 依赖文件

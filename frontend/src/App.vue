@@ -10,9 +10,11 @@ const authStore = useAuthStore();
 const mainContentStore = useMainContentStore();
 const wsStore = useWebSocketStore();
 
-const handleOptionalAction = (action: string) => {
+const handleOptionalAction = (cmd: any) => {
   // 使用WebSocket store发送玩家动作
-  wsStore.sendPlayerAction(action);
+  wsStore.sendMessage({
+    command: cmd as Game.ClientCommand,
+  });
 };
 
 const handleTypingComplete = (messageId: number) => {
@@ -20,7 +22,9 @@ const handleTypingComplete = (messageId: number) => {
 };
 
 const logout = () => {
-  wsStore.sendMessage("logout");
+  wsStore.sendMessage({
+    command: "logout",
+  });
 };
 
 onMounted(() => {

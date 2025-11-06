@@ -33,11 +33,10 @@ export const useWebSocketStore = defineStore("app-websocket", () => {
         console.log("WebSocket连接已建立");
         isConnected.value = true;
         // 连接成功后自动登录
-        if (!authStore.isLogin) {
+        if (authStore.isLogin) {
           sendMessage({
             command: "login",
-            type: "player_action",
-            action: "login",
+            target: authStore.token || "NULL",
           });
         }
       };
@@ -69,7 +68,7 @@ export const useWebSocketStore = defineStore("app-websocket", () => {
       const data = JSON.parse(messageData);
       console.log("收到服务器消息:", data);
 
-      // 添加消息到列表
+      // 添加消息到主页面
       if (data.message) {
         const mainContentStore = useMainContentStore();
         mainContentStore.addTypedMessage(data.message);
@@ -109,7 +108,7 @@ export const useWebSocketStore = defineStore("app-websocket", () => {
   /**
    * 发送消息到服务器
    */
-  const sendMessage = (data: any) => {
+  const sendMessage = (data: Game.ClientMessage) => {
     if (websocket.value && websocket.value.readyState === 1) {
       try {
         const messageStr = JSON.stringify(data);
@@ -124,17 +123,6 @@ export const useWebSocketStore = defineStore("app-websocket", () => {
       console.warn("WebSocket未连接，无法发送消息");
       return false;
     }
-  };
-
-  /**
-   * 发送玩家动作
-   */
-  const sendPlayerAction = (action: string) => {
-    return sendMessage({
-      command: action,
-      type: "player_action",
-      action,
-    });
   };
 
   /**
@@ -165,7 +153,6 @@ export const useWebSocketStore = defineStore("app-websocket", () => {
     isConnected,
     initializeWebSocket,
     sendMessage,
-    sendPlayerAction,
     closeConnection,
     cleanup,
   };

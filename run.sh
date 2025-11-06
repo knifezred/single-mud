@@ -128,7 +128,7 @@ cleanup() {
     
     # 2. 查找并终止所有相关的子进程
     # 终止与后端相关的Python进程
-    BACKEND_CHILDREN=$(ps -ef | grep -E 'python.*(run_server|mud_server)\.py' | grep -v grep | awk '{print $2}')
+    BACKEND_CHILDREN=$(ps -ef | grep -E 'python.*(run_server|main)\.py' | grep -v grep | awk '{print $2}')
     if [ ! -z "$BACKEND_CHILDREN" ]; then
         kill -KILL $BACKEND_CHILDREN 2>/dev/null
         echo -e "${GREEN}[后端]${NC} 所有子进程已终止"

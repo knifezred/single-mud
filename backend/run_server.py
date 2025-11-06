@@ -37,7 +37,7 @@ def main():
     print("-" * 40)
     
     try:
-        subprocess.run([sys.executable, "mud_server.py"])
+        subprocess.run([sys.executable, "main.py"])
     except KeyboardInterrupt:
         print("\n服务器已停止")
 
