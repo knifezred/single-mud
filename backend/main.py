@@ -12,6 +12,8 @@ import signal
 sys.path.append(".")
 
 from services.game_service import GameService
+from core.events import EventSystem
+from managers.player_manager import PlayerManager
 
 
 # 设置全局日志配置
@@ -30,7 +32,15 @@ async def main():
     """主程序入口"""
     logger.info("正在启动单人称MUD游戏后端...")
     global game_service
-    game_service = GameService()
+
+    # 创建核心组件并使用依赖注入
+    event_system = EventSystem()
+    
+    player_manager = PlayerManager()
+
+    # 初始化游戏服务，注入依赖
+    game_service = GameService(player_manager=player_manager, event_system=event_system)
+
     game_service.initialize()
 
     # 注册信号处理

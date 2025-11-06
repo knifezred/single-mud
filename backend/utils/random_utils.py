@@ -25,7 +25,7 @@ class RandomUtils:
         """
         # 使用配置文件中的默认种子或传入的值
         if seed is None:
-            seed = getattr(config, 'DEFAULT_RANDOM_SEED', None)
+            seed = getattr(config.cfg.game, 'DEFAULT_RANDOM_SEED', None)
         
         # 如果仍然为None，则使用系统随机种子
         if seed is None:

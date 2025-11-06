@@ -5,7 +5,7 @@
 from abc import ABC, abstractmethod
 from typing import Optional, Dict, Any, List
 import uuid
-import config
+from config import cfg
 
 
 class ItemType(ABC):
@@ -49,7 +49,7 @@ class Item(ABC):
         self.properties = properties or {}
         
         # 从配置获取默认堆叠数量
-        self.max_stack = getattr(config, 'DEFAULT_ITEM_MAX_STACK', 1)
+        self.max_stack = getattr(cfg.item, 'DEFAULT_MAX_STACK', 1)
         self.current_stack = 1
         
         # 物品状态

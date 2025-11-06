@@ -156,7 +156,6 @@ class World:
         # 世界状态 - 使用配置文件中的默认值
         self.time_of_day = getattr(config, 'WORLD_DEFAULT_TIME_OF_DAY', "morning")
         self.day_cycle = getattr(config, 'WORLD_STARTING_DAY_CYCLE', 0)
-        
         # 世界属性
         self.properties: Dict[str, any] = {}
         
@@ -337,11 +336,12 @@ class World:
     def initialize_default_world(self):
         """初始化默认世界（创建一些基础房间）"""
         # 从配置文件加载默认世界数据
-        default_areas = getattr(config, 'DEFAULT_AREAS', [
+        # 使用新的结构化配置
+        default_areas = getattr(config.cfg.world, 'DEFAULT_AREAS', [
             {"area_id": "main", "name": "主区域", "description": "游戏的主要区域"}
         ])
         
-        default_rooms = getattr(config, 'DEFAULT_ROOMS', [
+        default_rooms = getattr(config.cfg.world, 'DEFAULT_ROOMS', [
             {
                 "room_id": "room_start",
                 "name": "起始大厅",
@@ -362,7 +362,7 @@ class World:
             }
         ])
         
-        default_connections = getattr(config, 'DEFAULT_ROOM_CONNECTIONS', [
+        default_connections = getattr(config.cfg.world, 'DEFAULT_ROOM_CONNECTIONS', [
             {"from_room": "room_start", "direction": Direction.NORTH.value, "to_room": "room_forest"},
             {"from_room": "room_forest", "direction": Direction.SOUTH.value, "to_room": "room_start"},
             {"from_room": "room_forest", "direction": Direction.EAST.value, "to_room": "room_cave"},

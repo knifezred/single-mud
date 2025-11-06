@@ -4,7 +4,7 @@
 """
 from typing import List, Optional, Dict, Any
 from items.item import Item
-import config as cfg
+from config import cfg
 
 
 class Bag:
@@ -313,19 +313,17 @@ class Bag:
         """
         # 导入所有物品类
         from items.item import Item, BasicItem, QuestItem
-        from items.equipment import Equipment, Weapon, Armor
-        from items.potion import Potion, HealthPotion, ManaPotion
         
         item_classes = {
             "Item": Item,
             "BasicItem": BasicItem,
             "QuestItem": QuestItem,
-            "Equipment": Equipment,
-            "Weapon": Weapon,
-            "Armor": Armor,
-            "Potion": Potion,
-            "HealthPotion": HealthPotion,
-            "ManaPotion": ManaPotion
+            # "Equipment": Equipment,
+            # "Weapon": Weapon,
+            # "Armor": Armor,
+            # "Potion": Potion,
+            # "HealthPotion": HealthPotion,
+            # "ManaPotion": ManaPotion
         }
         
         return item_classes.get(class_name)

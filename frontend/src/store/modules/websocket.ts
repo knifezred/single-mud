@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref, onUnmounted } from "vue";
 import { useAuthStore } from "./auth";
 import { useMainContentStore } from "./main-content";
+import { generateUUID } from "../../utils/common";
 
 /**
  * WebSocket状态管理Store
@@ -27,8 +28,9 @@ export const useWebSocketStore = defineStore("app-websocket", () => {
     }
 
     try {
-      websocket.value = new WebSocket(wsUrl.value);
-
+      let token = authStore.token || generateUUID();
+      authStore.setToken(token);
+      websocket.value = new WebSocket(`${wsUrl.value}?token=${token}`);
       websocket.value.onopen = () => {
         console.log("WebSocket连接已建立");
         isConnected.value = true;
