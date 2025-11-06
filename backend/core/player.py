@@ -4,23 +4,24 @@
 """
 from typing import Dict, List, Optional
 import json
-import config
+import config as cfg
 
 
 class Player:
-    def __init__(self, player_id: str, name: str):
+    def __init__(self, player_id: str, name: str, password: str = None):
         # 基本信息
         self.player_id = player_id
         self.name = name
+        self.password = password
         self.is_online = True
         
         # 核心属性
-        self.health = config.DEFAULT_PLAYER_HEALTH
-        self.max_health = config.DEFAULT_PLAYER_HEALTH
-        self.mana = config.DEFAULT_PLAYER_MANA
-        self.max_mana = config.DEFAULT_PLAYER_MANA
-        self.attack = config.DEFAULT_PLAYER_ATTACK
-        self.defense = config.DEFAULT_PLAYER_DEFENSE
+        self.health = cfg.DEFAULT_PLAYER_HEALTH
+        self.max_health = cfg.DEFAULT_PLAYER_HEALTH
+        self.mana = cfg.DEFAULT_PLAYER_MANA
+        self.max_mana = cfg.DEFAULT_PLAYER_MANA
+        self.attack = cfg.DEFAULT_PLAYER_ATTACK
+        self.defense = cfg.DEFAULT_PLAYER_DEFENSE
         self.level = 1
         self.experience = 0
         self.experience_to_next_level = 100
@@ -34,8 +35,8 @@ class Player:
         self.is_in_combat = False
         self.combat_target: Optional[str] = None
         
-        # 背包（暂时使用简单的物品ID列表，后续会引用Inventory类）
-        self.inventory: List[str] = []  # 物品ID列表
+        # 背包（暂时使用简单的物品ID列表，后续会引用Bag类）
+        self.bag: List[str] = []  # 物品ID列表
         
         # WebSocket连接（暂时为None，连接建立后设置）
         self.connection = None
@@ -110,17 +111,17 @@ class Player:
         self.mana = self.max_mana // 2
         # 可以实现复活在特定位置的逻辑
     
-    def add_item_to_inventory(self, item_id: str) -> bool:
+    def add_item_to_bag(self, item_id: str) -> bool:
         """添加物品到背包"""
-        if len(self.inventory) < config.MAX_INVENTORY_SIZE:
-            self.inventory.append(item_id)
+        if len(self.bag) < cfg.MAX_BAG_SIZE:
+            self.bag.append(item_id)
             return True
         return False
     
-    def remove_item_from_inventory(self, item_id: str) -> bool:
+    def remove_item_from_bag(self, item_id: str) -> bool:
         """从背包移除物品"""
-        if item_id in self.inventory:
-            self.inventory.remove(item_id)
+        if item_id in self.bag:
+            self.bag.remove(item_id)
             return True
         return False
     
@@ -165,7 +166,7 @@ class Player:
             "attack": self.attack,
             "defense": self.defense,
             "current_room_id": self.current_room_id,
-            "inventory": self.inventory,
+            "bag": self.bag,
             "skills": self.skills,
             "status_effects": self.status_effects
         }
@@ -184,7 +185,7 @@ class Player:
         player.attack = player_data["attack"]
         player.defense = player_data["defense"]
         player.current_room_id = player_data["current_room_id"]
-        player.inventory = player_data["inventory"]
+        player.bag = player_data["bag"]
         player.skills = player_data["skills"]
         player.status_effects = player_data["status_effects"]
         return player
@@ -203,10 +204,17 @@ class Player:
 class PlayerManager:
     def __init__(self):
         self.players: Dict[str, Player] = {}
+        self.message_callback = None  # 消息回调函数，将在WebSocketServer中设置
     
     def add_player(self, player: Player):
         """添加玩家"""
         self.players[player.player_id] = player
+        return player
+    
+    def add_player_by_credentials(self, username: str, password: str):
+        """通过用户名和密码添加玩家（兼容旧接口）"""
+        player = Player(player_id=username, name=username, password=password)
+        return self.add_player(player)
     
     def remove_player(self, player_id: str) -> bool:
         """移除玩家"""

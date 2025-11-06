@@ -47,7 +47,7 @@ class NPC:
         self.quests: List[str] = []  # 任务ID列表
         
         # 商人特有
-        self.inventory: Dict[str, Tuple[str, int, int]] = {}  # {物品ID: (名称, 价格, 数量)}
+        self.bag: Dict[str, Tuple[str, int, int]] = {}  # {物品ID: (名称, 价格, 数量)}
         
         # 冷却时间（用于AI决策）
         self.action_cooldown = 0
@@ -120,23 +120,23 @@ class NPC:
             return random.choice(self.dialogues[topic])
         return f"{self.name} 没有回应。"
     
-    def add_item_to_inventory(self, item_id: str, name: str, price: int, quantity: int = 1):
+    def add_item_to_bag(self, item_id: str, name: str, price: int, quantity: int = 1):
         """添加物品到NPC库存（商人用）"""
-        if item_id in self.inventory:
+        if item_id in self.bag:
             # 更新数量
-            current_name, current_price, current_quantity = self.inventory[item_id]
-            self.inventory[item_id] = (name, price, current_quantity + quantity)
+            current_name, current_price, current_quantity = self.bag[item_id]
+            self.bag[item_id] = (name, price, current_quantity + quantity)
         else:
-            self.inventory[item_id] = (name, price, quantity)
+            self.bag[item_id] = (name, price, quantity)
     
-    def remove_item_from_inventory(self, item_id: str, quantity: int = 1) -> bool:
+    def remove_item_from_bag(self, item_id: str, quantity: int = 1) -> bool:
         """从NPC库存移除物品"""
-        if item_id in self.inventory:
-            name, price, current_quantity = self.inventory[item_id]
+        if item_id in self.bag:
+            name, price, current_quantity = self.bag[item_id]
             if current_quantity <= quantity:
-                del self.inventory[item_id]
+                del self.bag[item_id]
             else:
-                self.inventory[item_id] = (name, price, current_quantity - quantity)
+                self.bag[item_id] = (name, price, current_quantity - quantity)
             return True
         return False
     
@@ -146,7 +146,7 @@ class NPC:
             return []
         
         items = []
-        for item_id, (name, price, quantity) in self.inventory.items():
+        for item_id, (name, price, quantity) in self.bag.items():
             items.append({
                 "item_id": item_id,
                 "name": name,
@@ -223,7 +223,7 @@ class NPC:
             "behavior_pattern": self.behavior_pattern,
             "dialogues": self.dialogues,
             "quests": self.quests,
-            "inventory": self.inventory,
+            "bag": self.bag,
             "aggro_range": self.aggro_range
         }
     
@@ -242,7 +242,7 @@ class NPC:
         npc.behavior_pattern = npc_data["behavior_pattern"]
         npc.dialogues = npc_data["dialogues"]
         npc.quests = npc_data["quests"]
-        npc.inventory = npc_data["inventory"]
+        npc.bag = npc_data["bag"]
         npc.aggro_range = npc_data["aggro_range"]
         return npc
 

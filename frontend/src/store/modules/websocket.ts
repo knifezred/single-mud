@@ -60,6 +60,7 @@ export const useWebSocketStore = defineStore("app-websocket", () => {
     }
   };
 
+  const mainContentStore = useMainContentStore();
   /**
    * 处理接收到的服务器消息
    */
@@ -70,8 +71,28 @@ export const useWebSocketStore = defineStore("app-websocket", () => {
 
       // 添加消息到主页面
       if (data.message) {
-        const mainContentStore = useMainContentStore();
         mainContentStore.addTypedMessage(data.message);
+      }
+
+      switch (data.type) {
+        case "welcome":
+          // 欢迎消息，直接显示
+          mainContentStore.addOptionalAction({
+            text: "开始游戏",
+            command: "start",
+          });
+          mainContentStore.addOptionalAction({
+            text: "读取存档",
+            command: "load",
+          });
+          mainContentStore.addOptionalAction({
+            text: "帮助",
+            command: "help",
+          });
+          break;
+        default:
+          // 其他类型消息，直接显示
+          break;
       }
 
       // 处理玩家信息更新

@@ -7,6 +7,7 @@
 WS_HOST = "0.0.0.0"
 WS_PORT = 8765
 WS_BUFFER_SIZE = 1024 * 16  # 16KB缓冲区
+WS_HEARTBEAT_INTERVAL = 30  # 心跳间隔(秒)
 
 # 游戏设置
 GAME_NAME = "SingleMUD"
@@ -30,7 +31,7 @@ DEFAULT_PLAYER_HEALTH = 100
 DEFAULT_PLAYER_MANA = 50
 DEFAULT_PLAYER_ATTACK = 10
 DEFAULT_PLAYER_DEFENSE = 5
-MAX_INVENTORY_SIZE = 20  # 最大背包容量
+MAX_BAG_SIZE = 20  # 最大背包容量
 
 # NPC配置
 MAX_NPC_COUNT = 50  # 同时存在的最大NPC数量
@@ -44,6 +45,9 @@ ITEM_SPAWN_CHANCE = 0.3  # 物品生成概率
 SAVE_DIR = "./saves"
 SAVE_INTERVAL = 300  # 自动存档间隔(秒)
 MAX_SAVE_SLOTS = 10
+
+# 白名单命令
+WHITE_LIST_COMMANDS = ["login", "help", "h", "exit", "logout"]
 
 # 日志配置
 LOG_LEVEL = "INFO"

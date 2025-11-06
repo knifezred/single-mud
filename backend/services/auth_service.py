@@ -1,9 +1,11 @@
 from typing import Dict, Optional, Tuple
 from core.player import Player, PlayerManager
+from core.world import World
 
 class AuthService:
-    def __init__(self, player_manager: PlayerManager):
+    def __init__(self, player_manager: PlayerManager, world=None):
         self.player_manager = player_manager
+        self.world = world
     
     def register_player(self, player_id: str, name: str, password: str) -> bool:
         """注册玩家"""
@@ -30,7 +32,7 @@ class AuthService:
         return True
     
     def handle_player_login(self, username: str, password: str, connection_id: str) -> Tuple[Optional[str], Optional[Dict], Optional[str]]:
-        """处理玩家登录/注册
+        """处理玩家登录/注册的完整流程
         
         Args:
             username: 用户名
@@ -39,7 +41,7 @@ class AuthService:
             
         Returns:
             Tuple[player_id, response_data, error_message]
-            如果成功，player_id为玩家ID，response_data为响应数据，error_message为None
+            如果成功，player_id为玩家ID，response_data包含消息和房间描述，error_message为None
             如果失败，player_id为None，response_data为None，error_message为错误信息
         """
         # 验证输入
@@ -50,22 +52,32 @@ class AuthService:
         player = self.player_manager.get_player_by_name(username)
         
         if not player:
-            # 创建新玩家
-            player = self.player_manager.add_player(username, password)
+            # 创建新玩家（使用兼容方法）
+            player = self.player_manager.add_player_by_credentials(username, password)
             player.connection_id = connection_id
             player.is_online = True
             
             # 设置起始位置
             player.current_room_id = "room_start"
             
-            return player.player_id, {"message": f"角色 {username} 创建成功！欢迎来到游戏世界。"}, None
+            # 准备响应数据
+            response_data = {"message": f"角色 {username} 创建成功！欢迎来到游戏世界。"}
         else:
             # 验证密码
-            if not player.verify_password(password):
+            if player.password != password:
                 return None, None, "密码错误。"
             
             # 更新连接ID和在线状态
             player.connection_id = connection_id
             player.is_online = True
             
-            return player.player_id, {"message": f"欢迎回来，{username}！"}, None
+            # 准备响应数据
+            response_data = {"message": f"欢迎回来，{username}！"}
+        
+        # 如果有world实例，获取房间描述
+        if self.world and player.current_room_id:
+            room_description = self.world.get_room_description(player.current_room_id)
+            if room_description:
+                response_data["room_description"] = room_description
+        
+        return player.player_id, response_data, None

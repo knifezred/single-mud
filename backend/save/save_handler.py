@@ -413,8 +413,8 @@ class GameStateSerializer:
         }
         
         # 添加物品栏数据
-        if hasattr(player, 'inventory'):
-            player_data["inventory"] = player.inventory.to_dict()
+        if hasattr(player, 'bag'):
+            player_data["bag"] = player.bag.to_dict()
         
         # 添加装备数据
         if hasattr(player, 'equipment'):

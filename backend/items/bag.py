@@ -4,10 +4,10 @@
 """
 from typing import List, Optional, Dict, Any
 from items.item import Item
-import config
+import config as cfg
 
 
-class Inventory:
+class Bag:
     """背包类，管理角色的物品"""
     
     def __init__(self, 
@@ -18,11 +18,11 @@ class Inventory:
         self.owner = owner
         
         # 使用配置文件中的默认容量或传入的值
-        default_capacity = getattr(config, 'DEFAULT_INVENTORY_CAPACITY', 20)
+        default_capacity = getattr(cfg, 'DEFAULT_BAG_CAPACITY', 20)
         self.capacity = capacity if capacity is not None else default_capacity
         
         # 使用配置文件中的默认重量限制或传入的值
-        default_weight_limit = getattr(config, 'DEFAULT_INVENTORY_WEIGHT_LIMIT', 100.0)
+        default_weight_limit = getattr(cfg, 'DEFAULT_BAG_WEIGHT_LIMIT', 100.0)
         self.weight_limit = weight_limit if weight_limit is not None else default_weight_limit
         
         # 物品列表
@@ -233,34 +233,34 @@ class Inventory:
         }
     
     @classmethod
-    def from_dict(cls, inventory_data: Dict[str, Any], owner=None) -> 'Inventory':
+    def from_dict(cls, bag_data: Dict[str, Any], owner=None) -> 'Bag':
         """从字典创建背包对象，用于读档
         
         Args:
-            inventory_data: 背包数据
+            bag_data: 背包数据
             owner: 背包所有者
             
         Returns:
-            Inventory: 背包对象
+            Bag: 背包对象
         """
         # 创建背包
-        inventory = cls(
+        bag = cls(
             owner=owner,
-            capacity=inventory_data["capacity"],
-            weight_limit=inventory_data["weight_limit"]
+            capacity=bag_data["capacity"],
+            weight_limit=bag_data["weight_limit"]
         )
         
         # 加载物品
-        for item_data in inventory_data["items"]:
+        for item_data in bag_data["items"]:
             # 使用物品的from_dict方法创建物品
             # 这里需要知道物品的具体类型
             # 简化处理，假设物品类已经正确实现了from_dict
             item_class = cls._get_item_class(item_data.get("class_name"))
             if item_class:
                 item = item_class.from_dict(item_data)
-                inventory.items.append(item)
+                bag.items.append(item)
         
-        return inventory
+        return bag
     
     def _calculate_total_weight(self) -> float:
         """计算背包总重量
@@ -346,7 +346,7 @@ class Inventory:
         """
         return iter(self.items)
     
-    def get_inventory_summary(self) -> str:
+    def get_bag_summary(self) -> str:
         """获取背包摘要
         
         Returns:

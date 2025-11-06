@@ -29,6 +29,8 @@ declare namespace Game {
    * 客户端可执行的命令
    */
   type ClientCommand =
+    | "start"
+    | "load"
     | "help"
     | "look"
     | "go"
@@ -81,5 +83,12 @@ declare namespace Game {
     text: string;
     isVisible: boolean;
     isComplete: boolean;
+  }
+
+  interface OptionalActionItem {
+    text: string;
+    command: ClientCommand;
+    params?: Record<string, any>;
+    customClass?: string;
   }
 }

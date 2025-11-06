@@ -5,13 +5,13 @@ import TypingText from "./common/TypingText.vue";
 // 定义组件的props
 const props = defineProps<{
   messages: Game.MessageItem[];
-  actions: string[];
+  actions: Game.OptionalActionItem[];
 }>();
 
 // 定义组件的事件
 const emit = defineEmits<{
   (e: "typing-complete", messageId: number): void;
-  (e: "optional-action", action: string): void;
+  (e: "optional-action", action: Game.ClientCommand): void;
 }>();
 
 // 内容区域的引用，用于自动滚动
@@ -45,7 +45,7 @@ const handleTypingComplete = (messageId: number) => {
   });
 };
 
-const handleAction = (action: string) => {
+const handleAction = (action: Game.ClientCommand) => {
   emit("optional-action", action);
 };
 
@@ -79,15 +79,15 @@ watch(
       </template>
     </div>
     <!-- 可交互选项区域 -->
-    <div class="mt-8 space-y-3">
+    <div class="mt-lg space-y-3">
       <template v-if="actions && actions.length > 0">
         <button
           v-for="action in actions"
-          :key="action"
-          class="btn-secondary"
-          @click="handleAction(action)"
+          :key="action.text"
+          class="btn-secondary block ma-auto w-full"
+          @click="handleAction(action.command)"
         >
-          {{ action }}
+          {{ action.text }}
         </button>
       </template>
     </div>

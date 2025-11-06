@@ -68,11 +68,11 @@ export const useMainContentStore = defineStore("app-main-content", () => {
     return messageIndex;
   };
   // 可选操作列表
-  const optionalActions = ref<string[]>([]);
+  const optionalActions = ref<Game.OptionalActionItem[]>([]);
   /**
    * 添加可选操作到可选操作列表
    */
-  const addOptionalAction = (action: string) => {
+  const addOptionalAction = (action: Game.OptionalActionItem) => {
     optionalActions.value.push(action);
   };
   /**
