@@ -92,8 +92,7 @@ class MessageProcessor:
 
         except json.JSONDecodeError:
             await self.send_error_message(connection_id, "无效的JSON格式")
-        except Exception as e:
-            self.logger.error(f"处理消息时发生错误: {e}")
+        except Exception:
             await self.send_error_message(connection_id, "处理消息时发生错误")
 
     async def handle_command(self, connection_id: str, command: str, params: list):
@@ -151,14 +150,12 @@ class MessageProcessor:
 
                 # 发送命令结果
                 await self.message_sender(connection_id, response_message)
-            except Exception as e:
-                self.logger.error(f"处理帮助命令时发生错误: {e}")
+            except Exception:
                 await self.send_error_message(connection_id, "获取帮助信息失败")
 
     async def handle_login(self, connection_id: str, params: list):
         """处理登录命令，支持token登录和账号密码登录"""
         try:
-            self.logger.info(f"处理登录命令，参数: {params}")
             player = None
             response_data = None
             error_msg = None
@@ -226,8 +223,7 @@ class MessageProcessor:
             else:
                 # 登录失败
                 await self.send_error_message(connection_id, "用户名或密码错误")
-        except Exception as e:
-            self.logger.error(f"处理登录时发生错误: {e}")
+        except Exception:
             await self.send_error_message(connection_id, "登录过程中发生错误")
 
     async def handle_authenticated_command(
@@ -270,8 +266,6 @@ class MessageProcessor:
                 player_id=player_id,
                 connection_id=connection_id,
             )
-
-            self.logger.info(f"玩家 {player_id} 断开连接")
 
 
 # 工厂函数创建消息处理器

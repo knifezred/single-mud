@@ -92,12 +92,9 @@ class GameService:
             disconnect_handler=self.message_processor.handle_disconnect,
             player_manager=self.player_manager,  # 传入player_manager
         )
-        self.logger.info("WebSocket服务器初始化完成，已注入player_manager")
 
         # 注册系统级事件处理
         self._register_system_events()
-
-        self.logger.info("游戏服务初始化完成")
 
     async def start(self, host: Optional[str] = None, port: Optional[int] = None):
         """
@@ -136,8 +133,6 @@ class GameService:
 
     def shutdown(self):
         """关闭游戏服务"""
-        self.logger.info("关闭游戏服务...")
-
         # 取消游戏循环任务
         if hasattr(self, "game_loop_task") and self.game_loop_task:
             self.game_loop_task.cancel()
@@ -153,8 +148,6 @@ class GameService:
                 self.player_manager.remove_player_connection(player.player_id)
             # 可以在这里添加玩家数据保存逻辑
             pass
-
-        self.logger.info("游戏服务已关闭")
 
     def get_service_status(self):
         """
@@ -217,40 +210,26 @@ class GameService:
         player_id = kwargs.get("player_id")
         message = kwargs.get("message")
 
-        self.logger.info(
-            f"[消息处理器] 开始处理player:message事件，接收到的事件数据: {kwargs}"
-        )
-
-        self.logger.info(
-            f"[消息处理器] 准备发送消息给玩家 {player_id}，消息内容: {message}"
-        )
-
         # 检查必要参数
         if not player_id:
-            self.logger.error(f"[消息处理器] 错误：缺少player_id参数")
+            self.logger.error("缺少player_id参数")
             return
 
         if not message:
-            self.logger.error(f"[消息处理器] 错误：缺少message参数")
+            self.logger.error("缺少message参数")
             return
 
         if not self.websocket_server:
-            self.logger.error(f"[消息处理器] 错误：websocket_server未初始化")
+            self.logger.error("websocket_server未初始化")
             return
 
         try:
-            self.logger.info(
-                f"[消息处理器] 调用websocket_server.send_to_player发送消息"
-            )
             await self.websocket_server.send_to_player(
                 player_id, {"type": "msg", "message": message}
             )
-            self.logger.info(f"[消息处理器] 消息发送成功给玩家 {player_id}")
         except Exception as e:
-            self.logger.error(f"[消息处理器] 发送消息给玩家 {player_id} 失败: {e}")
-            self.logger.error(f"[消息处理器] 错误堆栈: {traceback.format_exc()}")
-
-        self.logger.info(f"[消息处理器] player:message事件处理完成")
+            self.logger.error(f"发送消息给玩家 {player_id} 失败: {e}")
+            self.logger.error(traceback.format_exc())
 
     async def _game_loop(self):
         """游戏主循环"""

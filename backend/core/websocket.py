@@ -106,7 +106,6 @@ class WebSocketServer:
             return token
         else:
             self.active_connections[token] = websocket
-            self.logger.info(f"建立新连接: {token}")
             return token
 
     async def handle_connection(self, websocket: WebSocketServerProtocol):
@@ -118,8 +117,6 @@ class WebSocketServer:
         """
         connection_id = await self.register_connection(websocket)
         try:
-            self.logger.info(f"新连接建立: {connection_id}")
-
             # 发送欢迎消息给新连接
             await self.send_message(
                 connection_id, {"type": "welcome", "message": "欢迎来到single mud！"}
@@ -139,12 +136,10 @@ class WebSocketServer:
                     try:
                         await self.message_handler(connection_id, message)
                     except Exception as e:
-                        self.logger.error(
-                            f"消息处理器处理连接 {connection_id} 的消息时出错: {e}"
-                        )
+                        self.logger.error(f"处理连接 {connection_id} 的消息时出错: {e}")
                         # 发送错误响应
                         await self.send_message(
-                            websocket, {"type": "error", "message": "消息处理失败"}
+                            connection_id, {"type": "error", "message": "消息处理失败"}
                         )
                 else:
                     self.logger.warning(
@@ -219,78 +214,47 @@ class WebSocketServer:
         公共消息推送接口 - 根据连接ID发送消息
         这是外部模块调用的标准接口
         """
-        self.logger.info(
-            f"[WebSocket] 开始send_message，连接ID: {connection_id}, 消息内容: {message}"
-        )
-
         if not connection_id:
-            self.logger.error(f"[WebSocket] 错误：connection_id为空")
+            self.logger.error("connection_id为空")
             return
 
         if not message:
-            self.logger.error(f"[WebSocket] 错误：message为空")
+            self.logger.error("message为空")
             return
 
         if connection_id in self.active_connections:
             try:
-                self.logger.info(f"[WebSocket] 连接 {connection_id} 存在，准备发送消息")
                 await self.active_connections[connection_id].send(json.dumps(message))
-                self.logger.info(f"[WebSocket] 消息发送成功到连接 {connection_id}")
             except Exception as e:
-                self.logger.error(
-                    f"[WebSocket] 向连接 {connection_id} 发送消息失败: {e}"
-                )
+                self.logger.error(f"向连接 {connection_id} 发送消息失败: {e}")
                 import traceback
-
-                self.logger.error(f"[WebSocket] 错误堆栈: {traceback.format_exc()}")
+                self.logger.error(traceback.format_exc())
         else:
-            self.logger.warning(
-                f"[WebSocket] 尝试向不存在的连接 {connection_id} 发送消息"
-            )
-            # 打印所有活跃连接，用于调试
-            self.logger.info(
-                f"[WebSocket] 当前活跃连接: {list(self.active_connections.keys())}"
-            )
-
-        self.logger.info(f"[WebSocket] send_message 方法执行完成")
+            self.logger.warning(f"尝试向不存在的连接 {connection_id} 发送消息")
 
     async def send_to_player(self, player_id: str, message: Dict[str, Any]):
         """根据玩家ID发送消息"""
-        self.logger.info(
-            f"[WebSocket] 开始send_to_player，玩家ID: {player_id}, 消息内容: {message}"
-        )
-
         if not player_id:
-            self.logger.error(f"[WebSocket] 错误：player_id为空")
+            self.logger.error("player_id为空")
             return
 
         if not message:
-            self.logger.error(f"[WebSocket] 错误：message为空")
+            self.logger.error("message为空")
             return
 
         # 使用player_manager获取连接ID，避免维护两套映射
         connection_id = None
         if hasattr(self, "player_manager") and self.player_manager:
             connection_id = self.player_manager.get_connection_id_by_player(player_id)
-            self.logger.info(
-                f"[WebSocket] 从player_manager获取连接ID: {connection_id}"
-            )
 
         if connection_id:
             await self.send_message(connection_id, message)
         else:
-            self.logger.warning(
-                f"[WebSocket] 尝试向离线玩家 {player_id} 发送消息 - 未找到对应连接"
-            )
-            # 检查玩家是否确实在线
+            # 只在发现状态不一致时记录警告
             if hasattr(self, "player_manager") and self.player_manager:
                 player = self.player_manager.get_player(player_id)
                 if player and player.is_online:
-                    self.logger.warning(
-                        f"[WebSocket] 警告：玩家 {player_id} 标记为在线，但没有WebSocket连接"
-                    )
-
-        self.logger.info(f"[WebSocket] send_to_player 方法执行完成")
+                    self.logger.warning(f"玩家 {player_id} 标记为在线，但没有WebSocket连接")
 
     def stop(self):
         """停止WebSocket服务器"""

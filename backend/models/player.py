@@ -49,7 +49,7 @@ class Player:
         self.connection = None
 
     def take_damage(self, amount: int, source=None) -> int:
-        """受到伤害"""
+        """处理玩家受伤"""
         # 计算实际伤害（防御减免）
         actual_damage = max(1, amount - self.defense // 2)
         self.health = max(0, self.health - actual_damage)
@@ -67,7 +67,7 @@ class Player:
         return actual_damage
 
     def heal(self, amount: int, source=None) -> int:
-        """恢复生命值"""
+        """恢复玩家生命值"""
         previous_health = self.health
         self.health = min(self.max_health, self.health + amount)
         actual_heal = self.health - previous_health
@@ -82,20 +82,20 @@ class Player:
         return actual_heal
 
     def use_mana(self, amount: int) -> bool:
-        """使用魔法值"""
+        """消耗魔法值"""
         if self.mana >= amount:
             self.mana -= amount
             return True
         return False
 
     def regen_mana(self, amount: int) -> int:
-        """恢复魔法值"""
+        """恢复玩家魔法值"""
         previous_mana = self.mana
         self.mana = min(self.max_mana, self.mana + amount)
         return self.mana - previous_mana
 
     def gain_experience(self, amount: int) -> bool:
-        """获得经验值，返回是否升级"""
+        """增加经验值并检查升级"""
         self.experience += amount
         leveled_up = False
 
@@ -106,7 +106,7 @@ class Player:
         return leveled_up
 
     def level_up(self):
-        """升级处理"""
+        """执行玩家升级"""
         self.level += 1
         self.experience -= self.experience_to_next_level
 
@@ -131,7 +131,7 @@ class Player:
                      defense=self.defense)
 
     def die(self, source=None):
-        """玩家死亡处理"""
+        """处理玩家死亡"""
         self.is_in_combat = False
         self.combat_target = None
         
@@ -143,7 +143,7 @@ class Player:
         # 可以添加死亡惩罚逻辑
 
     def respawn(self, room_id=None):
-        """玩家复活"""
+        """复活玩家"""
         self.health = self.max_health // 2  # 复活时恢复一半生命值
         self.mana = self.max_mana // 2
         
@@ -159,8 +159,8 @@ class Player:
         # 可以实现复活在特定位置的逻辑
 
     def add_item_to_bag(self, item_id: str) -> bool:
-        max_bag_size = getattr(cfg.player, "MAX_BAG_SIZE", 20)
         """添加物品到背包"""
+        max_bag_size = getattr(cfg.player, "MAX_BAG_SIZE", 20)
         if len(self.bag) < max_bag_size:
             self.bag.append(item_id)
             # 发布拾取物品事件
@@ -171,7 +171,7 @@ class Player:
         return False
 
     def remove_item_from_bag(self, item_id: str) -> bool:
-        """从背包移除物品"""
+        """从背包中移除物品"""
         if item_id in self.bag:
             self.bag.remove(item_id)
             # 发布丢弃物品事件
@@ -182,18 +182,18 @@ class Player:
         return False
 
     def add_status_effect(self, effect_name: str, duration: int, params: Dict = None):
-        """添加状态效果"""
+        """添加状态效果到玩家"""
         if params is None:
             params = {}
         self.status_effects[effect_name] = {"duration": duration, "params": params}
 
     def remove_status_effect(self, effect_name: str):
-        """移除状态效果"""
+        """移除玩家的状态效果"""
         if effect_name in self.status_effects:
             del self.status_effects[effect_name]
 
     def update_status_effects(self):
-        """更新状态效果持续时间"""
+        """更新所有状态效果的持续时间"""
         to_remove = []
         for effect_name, effect_data in self.status_effects.items():
             effect_data["duration"] -= 1
@@ -205,7 +205,7 @@ class Player:
             self.remove_status_effect(effect_name)
 
     def to_dict(self) -> Dict:
-        """转换为字典格式，用于存档"""
+        """将玩家数据序列化为字典"""
         return {
             "player_id": self.player_id,
             "name": self.name,
@@ -226,7 +226,7 @@ class Player:
 
     @classmethod
     def from_dict(cls, player_data: Dict, player_id: str) -> "Player":
-        """从字典创建玩家对象，用于读档"""
+        """从字典数据创建玩家对象"""
         player = cls(player_id, player_data["name"])
         player.level = player_data["level"]
         player.experience = player_data["experience"]
@@ -244,21 +244,19 @@ class Player:
         return player
 
     def send_message(self, message: str):
-        """发送消息给玩家（统一使用事件系统）"""
+        """发送消息给玩家"""
         if not self.is_online:
-            self.logger.warning(f"玩家 {self.name} 不在线，无法发送消息")
             return
             
         try:
-            self.logger.info(f"发送消息给 {self.name} ")
             publish_event(EVENTS['player:message'], 
                          player_id=self.player_id,
                          message=message)
         except Exception as e:
-            self.logger.error(f"发送消息给玩家 {self.name} 失败: {e}")
+            self.logger.error(f"发送消息失败: {e}")
     
     def move_to_room(self, room_id: str):
-        """移动到指定房间"""
+        """移动玩家到指定房间"""
         old_room_id = self.current_room_id
         self.current_room_id = room_id
         

@@ -7,10 +7,7 @@ from config import cfg
 
 # 玩家管理器类
 class PlayerManager:
-    """
-    玩家管理器
-    管理玩家的属性、技能、状态和行为，以及玩家与WebSocket连接的映射关系
-    """
+    """管理玩家及其连接的核心组件"""
 
     def __init__(self):
         # 直接从全局配置获取默认属性值
@@ -31,7 +28,7 @@ class PlayerManager:
         self._subscribe_events()
 
     def add_player(self, player: Player) -> bool:
-        """添加玩家"""
+        """添加玩家到管理器"""
         if player.player_id in self.players:
             return False  # 玩家已存在
 
@@ -40,7 +37,7 @@ class PlayerManager:
         return True
 
     def add_player_by_credentials(self, username: str, password: str = None) -> Player:
-        """通过用户名和密码添加玩家（兼容旧接口）"""
+        """创建并添加新玩家"""
         # 生成唯一ID
         player_id = str(uuid.uuid4())
         # 创建玩家对象 - 注入配置
@@ -55,7 +52,7 @@ class PlayerManager:
         return player
 
     def remove_player(self, player_id: str) -> bool:
-        """移除玩家"""
+        """从管理器中移除玩家"""
         if player_id not in self.players:
             return False
 
@@ -83,26 +80,26 @@ class PlayerManager:
         return list(self.players.values())
 
     def get_player(self, player_id: str) -> Optional[Player]:
-        """获取玩家"""
+        """获取指定ID的玩家"""
         return self.players.get(player_id)
 
     def get_player_by_id(self, player_id: str) -> Optional[Player]:
-        """通过ID获取玩家"""
+        """获取指定ID的玩家"""
         return self.get_player(player_id)
 
     def get_player_by_name(self, name: str) -> Optional[Player]:
-        """通过名称获取玩家"""
+        """获取指定名称的玩家"""
         for player in self.players.values():
             if player.name.lower() == name.lower():
                 return player
         return None
 
     def get_online_players(self) -> List[Player]:
-        """获取所有在线玩家"""
+        """获取所有在线玩家列表"""
         return [player for player in self.players.values() if player.is_online]
 
     def get_players_in_room(self, room_id: str) -> List[Player]:
-        """获取在指定房间内的所有玩家"""
+        """获取指定房间内的玩家列表"""
         return [
             player
             for player in self.players.values()
@@ -110,7 +107,7 @@ class PlayerManager:
         ]
 
     def broadcast_message(self, message: str, exclude_player_id: Optional[str] = None):
-        """广播消息给所有玩家"""
+        """向所有在线玩家广播消息"""
         for player in self.players.values():
             if player.is_online and player.player_id != exclude_player_id:
                 player.send_message(message)
@@ -118,15 +115,14 @@ class PlayerManager:
     def broadcast_to_room(
         self, room_id: str, message: str, exclude_player_id: Optional[str] = None
     ):
-        """向指定房间内的所有玩家广播消息"""
+        """向指定房间内玩家广播消息"""
         for player in self.get_players_in_room(room_id):
             if player.player_id != exclude_player_id:
                 player.send_message(message)
 
-    # 连接管理方法
     def associate_connection_with_player(self, connection_id: str, player_id: str):
         """关联连接ID与玩家ID"""
-        # 先清理旧的关联
+        # 清理旧关联
         if connection_id in self.connection_to_player:
             old_player_id = self.connection_to_player[connection_id]
             if old_player_id in self.player_to_connection:
@@ -146,15 +142,15 @@ class PlayerManager:
             self.players[player_id].is_online = True
 
     def get_player_id_by_connection(self, connection_id: str) -> Optional[str]:
-        """通过连接ID获取玩家ID"""
+        """根据连接ID获取玩家ID"""
         return self.connection_to_player.get(connection_id)
 
     def get_connection_id_by_player(self, player_id: str) -> Optional[str]:
-        """通过玩家ID获取连接ID"""
+        """根据玩家ID获取连接ID"""
         return self.player_to_connection.get(player_id)
 
     def remove_player_connection(self, player_id: str):
-        """移除玩家的连接关联"""
+        """移除玩家与连接的关联"""
         if player_id in self.player_to_connection:
             connection_id = self.player_to_connection[player_id]
             del self.player_to_connection[player_id]
@@ -166,8 +162,7 @@ class PlayerManager:
             self.players[player_id].is_online = False
 
     def _subscribe_events(self):
-        """订阅事件"""
-        # 订阅玩家相关事件
+        """订阅必要的事件"""
         subscribe_event(EVENTS["player:die"], self._on_player_die)
         subscribe_event(EVENTS["player:respawn"], self._on_player_respawn)
         subscribe_event(EVENTS["player:level_up"], self._on_player_level_up)
@@ -185,7 +180,7 @@ class PlayerManager:
         unsubscribe_event(EVENTS["room:exit"], self._on_player_exit_room)
 
     def _on_player_die(self, event_data):
-        """处理玩家死亡事件"""
+        """处理玩家死亡事件的回调"""
         player_id = event_data.get("player_id")
         player = self.get_player_by_id(player_id)
         if player and hasattr(player, "current_room_id"):
@@ -197,14 +192,14 @@ class PlayerManager:
             )
 
     def _on_player_respawn(self, event_data):
-        """处理玩家复活事件"""
+        """处理玩家复活事件的回调"""
         player_id = event_data.get("player_id")
         player = self.get_player_by_id(player_id)
         if player:
             player.send_message("你复活了！")
 
     def _on_player_level_up(self, event_data):
-        """处理玩家升级事件"""
+        """处理玩家升级事件的回调"""
         player_id = event_data.get("player_id")
         new_level = event_data.get("new_level")
         player = self.get_player_by_id(player_id)
@@ -212,7 +207,7 @@ class PlayerManager:
             player.send_message(f"恭喜你升级了！你现在是 {new_level} 级。")
 
     def _on_player_enter_room(self, event_data):
-        """处理玩家进入房间事件"""
+        """处理玩家进入房间事件的回调"""
         player_id = event_data.get("player_id")
         room_id = event_data.get("room_id")
         player = self.get_player_by_id(player_id)
@@ -223,7 +218,7 @@ class PlayerManager:
             )
 
     def _on_player_exit_room(self, event_data):
-        """处理玩家离开房间事件"""
+        """处理玩家离开房间事件的回调"""
         player_id = event_data.get("player_id")
         room_id = event_data.get("room_id")
         player = self.get_player_by_id(player_id)
