@@ -100,6 +100,16 @@ class PlayerConfig(ConfigSection):
         self.MAX_BAG_SIZE = 20  # 最大背包容量
 
 
+class AuthConfig(ConfigSection):
+    """认证相关配置"""
+
+    def __init__(self):
+        # JWT配置
+        self.JWT_SECRET_KEY = "7Z9x$qR3#pL2!vB5*kF8&sT1@wG4^mN6%jH7(dZ3)rY0"  # 生产环境中应使用强密钥并从环境变量读取
+        self.JWT_ALGORITHM = "HS256"
+        self.JWT_EXPIRATION_HOURS = 720  # token有效期(小时)
+
+
 class NPCConfig(ConfigSection):
     """NPC相关配置"""
 
@@ -144,7 +154,7 @@ class LogConfig(ConfigSection):
 
 
 class ConfigManager:
-    """配置管理器 - 集中管理所有配置项"""
+    """配置管理器，聚合所有配置节"""
 
     def __init__(self):
         self.websocket = WebSocketConfig()
@@ -152,6 +162,7 @@ class ConfigManager:
         self.world = WorldConfig()
         self.combat = CombatConfig()
         self.player = PlayerConfig()
+        self.auth = AuthConfig()
         self.npc = NPCConfig()
         self.item = ItemConfig()
         self.save = SaveConfig()

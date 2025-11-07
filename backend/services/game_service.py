@@ -17,7 +17,7 @@ from core.websocket import WebSocketServer
 from core.message_processor import create_message_processor
 from game.game_command import GameCommandSystem
 from services.auth_service import AuthService
-from core.events import EventSystem, EVENTS
+from core.events import publish_event, subscribe_event, EVENTS
 from middlewares.auth_middleware import AuthMiddleware
 from config import cfg
 
@@ -31,7 +31,6 @@ class GameService:
     def __init__(
         self,
         player_manager: Optional[PlayerManager] = None,
-        event_system: Optional[EventSystem] = None,
     ):
         # 服务组件
         # 使用全局日志配置
@@ -39,7 +38,6 @@ class GameService:
 
         # 核心组件
         self.player_manager = player_manager
-        self.event_system = event_system or EventSystem()
 
         # 将在initialize中初始化的组件
         self.npc_manager: Optional[NPCManager] = None
@@ -53,7 +51,6 @@ class GameService:
         self.host = getattr(cfg.websocket, "HOST", "0.0.0.0")
         self.port = getattr(cfg.websocket, "PORT", 8000)
         self.heartbeat_interval = getattr(cfg.websocket, "HEARTBEAT_INTERVAL", 30)
-        self.active_connections = {}
 
     def initialize(self):
         """初始化游戏服务组件"""
@@ -61,7 +58,7 @@ class GameService:
 
         # 1. 初始化核心数据结构
         if not self.player_manager:
-            self.player_manager = PlayerManager(event_system=self.event_system)
+            self.player_manager = PlayerManager()
         self.npc_manager = NPCManager()
         self.world = World()
 
@@ -84,21 +81,18 @@ class GameService:
         self.websocket_server = WebSocketServer()
         self.message_processor = create_message_processor(
             player_manager=self.player_manager,
-            event_system=self.event_system,
             message_sender=self.websocket_server.send_message,
             world=self.world,
         )
 
-        # 初始化WebSocket服务器，只传递必要的回调
+        # 初始化WebSocket服务器，传递所有必要的依赖
         self.websocket_server.initialize(
-            event_system=self.event_system,
             message_handler=self.message_processor.process_message,
             login_handler=self.message_processor.handle_login,
             disconnect_handler=self.message_processor.handle_disconnect,
+            player_manager=self.player_manager,  # 传入player_manager
         )
-
-        # 设置玩家管理器的消息回调
-        self.player_manager.set_message_callback(self.websocket_server.send_to_player)
+        self.logger.info("WebSocket服务器初始化完成，已注入player_manager")
 
         # 注册系统级事件处理
         self._register_system_events()
@@ -195,27 +189,68 @@ class GameService:
     def _register_system_events(self):
         """注册系统级事件处理"""
         # 玩家相关事件
-        self.event_system.subscribe(
-            EVENTS["player:login_success"], self._on_player_login_success
-        )
-        self.event_system.subscribe(
-            EVENTS["player:disconnect"], self._on_player_disconnect
-        )
+        subscribe_event(EVENTS["player:login_success"], self._on_player_login_success)
+        subscribe_event(EVENTS["player:disconnect"], self._on_player_disconnect)
+        # 消息发送事件
+        subscribe_event(EVENTS["player:message"], self._on_player_message)
 
-    async def _on_player_login_success(self, event_data):
+    async def _on_player_login_success(self, **kwargs):
         """处理玩家登录成功事件"""
-        player_id = event_data.get("player_id")
+        player_id = kwargs.get("player_id")
         player = self.player_manager.get_player(player_id)
         if player:
             self.logger.info(f"玩家 {player.name} (ID: {player_id}) 登录成功")
 
-    async def _on_player_disconnect(self, event_data):
+    async def _on_player_disconnect(self, **kwargs):
         """处理玩家断开连接事件"""
-        player_id = event_data.get("player_id")
+        player_id = kwargs.get("player_id")
         if player_id:
             player = self.player_manager.get_player(player_id)
             if player:
                 self.logger.info(f"玩家 {player.name} (ID: {player_id}) 断开连接")
+
+    async def _on_player_message(self, **kwargs):
+        """处理玩家消息事件，将消息发送到客户端"""
+        import traceback
+
+        # 从kwargs中获取参数，兼容直接传参和字典传参两种方式
+        player_id = kwargs.get("player_id")
+        message = kwargs.get("message")
+
+        self.logger.info(
+            f"[消息处理器] 开始处理player:message事件，接收到的事件数据: {kwargs}"
+        )
+
+        self.logger.info(
+            f"[消息处理器] 准备发送消息给玩家 {player_id}，消息内容: {message}"
+        )
+
+        # 检查必要参数
+        if not player_id:
+            self.logger.error(f"[消息处理器] 错误：缺少player_id参数")
+            return
+
+        if not message:
+            self.logger.error(f"[消息处理器] 错误：缺少message参数")
+            return
+
+        if not self.websocket_server:
+            self.logger.error(f"[消息处理器] 错误：websocket_server未初始化")
+            return
+
+        try:
+            self.logger.info(
+                f"[消息处理器] 调用websocket_server.send_to_player发送消息"
+            )
+            await self.websocket_server.send_to_player(
+                player_id, {"type": "msg", "message": message}
+            )
+            self.logger.info(f"[消息处理器] 消息发送成功给玩家 {player_id}")
+        except Exception as e:
+            self.logger.error(f"[消息处理器] 发送消息给玩家 {player_id} 失败: {e}")
+            self.logger.error(f"[消息处理器] 错误堆栈: {traceback.format_exc()}")
+
+        self.logger.info(f"[消息处理器] player:message事件处理完成")
 
     async def _game_loop(self):
         """游戏主循环"""

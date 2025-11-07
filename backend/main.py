@@ -33,13 +33,10 @@ async def main():
     logger.info("正在启动单人称MUD游戏后端...")
     global game_service
 
-    # 创建核心组件并使用依赖注入
-    event_system = EventSystem()
-    
     player_manager = PlayerManager()
 
     # 初始化游戏服务，注入依赖
-    game_service = GameService(player_manager=player_manager, event_system=event_system)
+    game_service = GameService(player_manager=player_manager)
 
     game_service.initialize()
 
@@ -58,7 +55,13 @@ async def main():
 
 async def shutdown(signal=None):
     """优雅关闭服务器"""
-    sig_name = signal.Signals(signal).name if signal else "Unknown"
+    # 使用字典映射常见信号，避免直接使用枚举可能导致的问题
+    signal_names = {
+        signal.SIGINT: "SIGINT",
+        signal.SIGTERM: "SIGTERM",
+        signal.SIGHUP: "SIGHUP",
+    }
+    sig_name = signal_names.get(signal, "Unknown")
     logger.info(f"接收到 {sig_name} 信号，正在关闭服务器...")
     game_service.shutdown()
     # 取消所有任务

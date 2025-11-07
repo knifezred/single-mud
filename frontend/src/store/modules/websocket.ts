@@ -77,6 +77,14 @@ export const useWebSocketStore = defineStore("app-websocket", () => {
       }
 
       switch (data.type) {
+        case "login":
+          if (data.data) {
+            // 登录成功，更新玩家信息
+            authStore.setToken(data.data.token);
+            authStore.setPlayerInfo(data.data.player);
+            mainContentStore.clearOptionalActions();
+          }
+          break;
         case "welcome":
           // 欢迎消息，直接显示
           mainContentStore.addOptionalAction({

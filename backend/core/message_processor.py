@@ -14,7 +14,7 @@ from typing import Dict, List, Optional, Callable, Any
 from managers.player_manager import PlayerManager
 from services.auth_service import AuthService
 from game.game_command import GameCommandSystem
-from core.events import EventSystem, EVENTS
+from core.events import EventSystem, EVENTS, publish_event
 from middlewares.auth_middleware import AuthMiddleware
 from config import cfg
 
@@ -28,7 +28,6 @@ class MessageProcessor:
         auth_middleware: AuthMiddleware,
         auth_service: AuthService,
         command_system: GameCommandSystem,
-        event_system: EventSystem,
         message_sender: Callable,
     ):
         """初始化消息处理器"""
@@ -36,11 +35,9 @@ class MessageProcessor:
         self.auth_middleware = auth_middleware
         self.auth_service = auth_service
         self.command_system = command_system
-        self.event_system = event_system
+
         self.message_sender = message_sender  # 用于发送消息的回调函数
         self.logger = logging.getLogger("MessageProcessor")
-
-        # 不需要在这里维护白名单，直接使用auth_middleware中的白名单机制
 
     async def process_message(self, connection_id: str, raw_message: str):
         """处理接收到的消息，适配前端ClientMessage格式"""
@@ -132,9 +129,8 @@ class MessageProcessor:
         self, connection_id: str, command: str, params: list, player=None
     ):
         """处理白名单命令（登录和帮助），返回是否是白名单命令"""
-        # 处理登录命令
         if command == "login":
-            await self.handle_login(connection_id, command, params)
+            await self.handle_login(connection_id, params)
 
         # 处理帮助命令
         if command in ["help", "h"]:
@@ -159,40 +155,47 @@ class MessageProcessor:
                 self.logger.error(f"处理帮助命令时发生错误: {e}")
                 await self.send_error_message(connection_id, "获取帮助信息失败")
 
-    async def handle_login(self, connection_id: str, command: str, params: list):
-        """处理登录命令，支持多种参数格式"""
+    async def handle_login(self, connection_id: str, params: list):
+        """处理登录命令，支持token登录和账号密码登录"""
         try:
-            # 智能处理登录参数
-            username = None
-            password = None
             self.logger.info(f"处理登录命令，参数: {params}")
-            if len(params) >= 2:
-                # 情况1：params是 [username, password] 格式
+            player = None
+            response_data = None
+            error_msg = None
+
+            # 根据参数数量判断登录方式
+            if len(params) == 1:
+                # Token登录方式
+                token = params[0]
+                player_id = self.auth_service.verify_jwt_token(token)
+                if not player_id:
+                    await self.send_error_message(connection_id, "无效或已过期的token")
+                    return
+
+                player = self.player_manager.get_player(player_id)
+                if not player:
+                    await self.send_error_message(connection_id, "未找到对应的玩家信息")
+                    return
+
+                # 设置玩家在线状态
+                player.is_online = True
+
+                # 调用auth_service的辅助方法创建标准化响应
+                response_data = self.auth_service._create_login_response(
+                    player, f"欢迎回来，{player.name}！"
+                )
+            elif len(params) == 2:
+                # 账号密码登录方式
                 username = params[0]
                 password = params[1]
-            elif (
-                isinstance(params, list)
-                and len(params) > 0
-                and isinstance(params[0], dict)
-            ):
-                # 情况2：params[0] 是 {username, password} 对象
-                login_data = params[0]
-                if "username" in login_data and "password" in login_data:
-                    username = login_data["username"]
-                    password = login_data["password"]
-                else:
-                    await self.send_error_message(
-                        connection_id, "登录参数不完整：缺少用户名或密码"
-                    )
-                    return
-            else:
-                await self.send_error_message(connection_id, "登录参数格式错误")
-                return
 
-            # 使用认证服务验证登录
-            player, response_data, error_msg = self.auth_service.authenticate_player(
-                username, password
-            )
+                # 使用认证服务验证登录
+                player, response_data, error_msg = (
+                    self.auth_service.authenticate_player(username, password)
+                )
+            else:
+                await self.send_error_message(connection_id, "登录参数数量错误")
+                return
 
             if error_msg:
                 await self.send_error_message(connection_id, error_msg)
@@ -232,7 +235,7 @@ class MessageProcessor:
     ):
         """处理已认证用户的命令"""
 
-        self.event_system.publish(
+        publish_event(
             EVENTS["player:command"],
             player_id=player_id,
             connection_id=connection_id,
@@ -262,7 +265,7 @@ class MessageProcessor:
             self.player_manager.remove_player_connection(player_id)
 
             # 发布玩家断开连接事件
-            self.event_system.publish(
+            publish_event(
                 EVENTS["player:disconnect"],
                 player_id=player_id,
                 connection_id=connection_id,
@@ -274,7 +277,6 @@ class MessageProcessor:
 # 工厂函数创建消息处理器
 def create_message_processor(
     player_manager: PlayerManager,
-    event_system: EventSystem,
     message_sender: Callable,
     world=None,
 ) -> MessageProcessor:
@@ -289,6 +291,5 @@ def create_message_processor(
         auth_middleware=auth_middleware,
         auth_service=auth_service,
         command_system=command_system,
-        event_system=event_system,
         message_sender=message_sender,
     )

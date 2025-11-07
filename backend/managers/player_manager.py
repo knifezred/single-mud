@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional, Callable
+from typing import Dict, List, Optional
 import uuid
 from models.player import Player
 from core.events import subscribe_event, unsubscribe_event, publish_event, EVENTS
@@ -12,11 +12,7 @@ class PlayerManager:
     管理玩家的属性、技能、状态和行为，以及玩家与WebSocket连接的映射关系
     """
 
-    def __init__(
-        self,
-        message_callback: Callable = None,
-        event_system=None,
-    ):
+    def __init__(self):
         # 直接从全局配置获取默认属性值
         self.default_health = getattr(cfg.player, "DEFAULT_HEALTH", 100)
         self.default_mana = getattr(cfg.player, "DEFAULT_MANA", 50)
@@ -26,9 +22,7 @@ class PlayerManager:
 
         # 玩家字典，键为玩家ID，值为Player对象
         self.players: Dict[str, Player] = {}
-        # 消息回调，用于通知客户端
-        self.message_callback = message_callback
-        
+
         # 连接映射 - 新增
         self.connection_to_player: Dict[str, str] = {}  # 连接ID -> 玩家ID
         self.player_to_connection: Dict[str, str] = {}  # 玩家ID -> 连接ID
@@ -41,9 +35,6 @@ class PlayerManager:
         if player.player_id in self.players:
             return False  # 玩家已存在
 
-        # 设置玩家的消息回调
-        player.set_message_callback(self._player_message_handler)
-
         self.players[player.player_id] = player
 
         return True
@@ -52,12 +43,11 @@ class PlayerManager:
         """通过用户名和密码添加玩家（兼容旧接口）"""
         # 生成唯一ID
         player_id = str(uuid.uuid4())
-        # 创建玩家对象 - 注入配置和回调
+        # 创建玩家对象 - 注入配置
         player = Player(
             player_id=player_id,
             name=username,
             password=password,
-            message_callback=self._player_message_handler,
         )
         # 添加到管理器
         self.players[player_id] = player
@@ -70,7 +60,7 @@ class PlayerManager:
             return False
 
         player = self.players[player_id]
-        
+
         # 清理连接映射
         self.remove_player_connection(player_id)
 
@@ -119,14 +109,6 @@ class PlayerManager:
             if player.is_online and getattr(player, "current_room_id", None) == room_id
         ]
 
-    def set_message_callback(self, callback: Callable):
-        """设置消息回调函数"""
-        self.message_callback = callback
-        # 更新所有玩家的回调函数
-        for player in self.players.values():
-            if hasattr(player, "set_message_callback"):
-                player.set_message_callback(self._player_message_handler)
-
     def broadcast_message(self, message: str, exclude_player_id: Optional[str] = None):
         """广播消息给所有玩家"""
         for player in self.players.values():
@@ -140,8 +122,8 @@ class PlayerManager:
         for player in self.get_players_in_room(room_id):
             if player.player_id != exclude_player_id:
                 player.send_message(message)
-    
-    # 连接管理方法 - 新增
+
+    # 连接管理方法
     def associate_connection_with_player(self, connection_id: str, player_id: str):
         """关联连接ID与玩家ID"""
         # 先清理旧的关联
@@ -149,28 +131,28 @@ class PlayerManager:
             old_player_id = self.connection_to_player[connection_id]
             if old_player_id in self.player_to_connection:
                 del self.player_to_connection[old_player_id]
-        
+
         if player_id in self.player_to_connection:
             old_connection_id = self.player_to_connection[player_id]
             if old_connection_id in self.connection_to_player:
                 del self.connection_to_player[old_connection_id]
-        
+
         # 建立新的关联
         self.connection_to_player[connection_id] = player_id
         self.player_to_connection[player_id] = connection_id
-        
+
         # 设置玩家为在线状态
         if player_id in self.players:
             self.players[player_id].is_online = True
-    
+
     def get_player_id_by_connection(self, connection_id: str) -> Optional[str]:
         """通过连接ID获取玩家ID"""
         return self.connection_to_player.get(connection_id)
-    
+
     def get_connection_id_by_player(self, player_id: str) -> Optional[str]:
         """通过玩家ID获取连接ID"""
         return self.player_to_connection.get(player_id)
-    
+
     def remove_player_connection(self, player_id: str):
         """移除玩家的连接关联"""
         if player_id in self.player_to_connection:
@@ -178,24 +160,10 @@ class PlayerManager:
             del self.player_to_connection[player_id]
             if connection_id in self.connection_to_player:
                 del self.connection_to_player[connection_id]
-        
+
         # 设置玩家为离线状态
         if player_id in self.players:
             self.players[player_id].is_online = False
-
-    def _player_message_handler(self, player_id: str, message: str):
-        """玩家消息处理中间层，用于统一处理玩家消息发送"""
-        if self.message_callback:
-            try:
-                # 获取玩家对应的连接ID
-                connection_id = self.get_connection_id_by_player(player_id)
-                if connection_id:
-                    # 使用WebSocketServer的send_to_player方法发送消息
-                    self.message_callback(connection_id, message)
-                else:
-                    print(f"玩家 {player_id} 没有关联的连接")
-            except Exception as e:
-                print(f"消息回调执行失败: {e}")
 
     def _subscribe_events(self):
         """订阅事件"""

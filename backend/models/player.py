@@ -1,15 +1,16 @@
 
 import json
-from typing import Dict, List, Optional, Callable
+from typing import Dict, List, Optional
 from core.events import publish_event, EVENTS
 from config import cfg
+import logging
 
 
 class Player:
     """玩家类"""
     def __init__(self, player_id: str, name: str, password: str = None,
-                 initial_experience: int = 0,
-                 message_callback: Callable = None):
+                 initial_experience: int = 0):
+        self.logger = logging.getLogger("Player")
         # 从全局配置获取默认属性值
         default_health = getattr(cfg.player, "DEFAULT_HEALTH", 100)
         default_mana = getattr(cfg.player, "DEFAULT_MANA", 50)
@@ -20,7 +21,6 @@ class Player:
         self.name = name
         self.password = password
         self.is_online = True
-        self.message_callback = message_callback
 
         # 核心属性 - 使用传入的默认值而非硬编码配置
         self.health = default_health
@@ -225,9 +225,9 @@ class Player:
         }
 
     @classmethod
-    def from_dict(cls, player_data: Dict, player_id: str, message_callback: Callable = None) -> "Player":
+    def from_dict(cls, player_data: Dict, player_id: str) -> "Player":
         """从字典创建玩家对象，用于读档"""
-        player = cls(player_id, player_data["name"], message_callback=message_callback)
+        player = cls(player_id, player_data["name"])
         player.level = player_data["level"]
         player.experience = player_data["experience"]
         player.experience_to_next_level = player_data["experience_to_next_level"]
@@ -244,25 +244,18 @@ class Player:
         return player
 
     def send_message(self, message: str):
-        """发送消息给玩家（通过回调或事件系统）"""
+        """发送消息给玩家（统一使用事件系统）"""
         if not self.is_online:
+            self.logger.warning(f"玩家 {self.name} 不在线，无法发送消息")
             return
             
         try:
-            # 优先使用回调函数
-            if self.message_callback:
-                self.message_callback(self.player_id, message)
-            else:
-                # 回退到事件系统
-                publish_event('message:send', 
-                             player_id=self.player_id,
-                             message=message)
+            self.logger.info(f"发送消息给 {self.name} ")
+            publish_event(EVENTS['player:message'], 
+                         player_id=self.player_id,
+                         message=message)
         except Exception as e:
-            print(f"发送消息给玩家 {self.name} 失败: {e}")
-    
-    def set_message_callback(self, callback: Callable):
-        """设置消息发送回调函数"""
-        self.message_callback = callback
+            self.logger.error(f"发送消息给玩家 {self.name} 失败: {e}")
     
     def move_to_room(self, room_id: str):
         """移动到指定房间"""

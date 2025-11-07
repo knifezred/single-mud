@@ -60,15 +60,28 @@ class EventSystem:
         Returns:
             List[Any]: 所有事件处理器的返回值列表
         """
+        import asyncio
+        import traceback
+        
+        logger.info(f"[事件系统] 开始发布事件: {event_name}, 参数: {kwargs}")
+        
+        # 检查是否有处理器
+        if event_name not in self._event_handlers:
+            logger.warning(f"[事件系统] 警告：没有找到事件 '{event_name}' 的处理器")
+            return []
+        
+        logger.info(f"[事件系统] 事件 '{event_name}' 有 {len(self._event_handlers[event_name])} 个处理器")
+        
         # 应用中间件
         for middleware in self._middlewares:
             result = middleware(event_name, **kwargs)
             # 如果中间件返回False，表示事件被拦截
             if result is False:
-                logger.debug(f"事件 {event_name} 被中间件 {middleware.__name__} 拦截")
+                logger.warning(f"[事件系统] 警告：事件 {event_name} 被中间件 {middleware.__name__} 拦截")
                 return []
             # 如果中间件返回新的参数，更新kwargs
             elif isinstance(result, dict):
+                logger.debug(f"[事件系统] 中间件 {middleware.__name__} 更新了事件参数")
                 kwargs = result
         
         # 执行事件处理器
@@ -76,12 +89,47 @@ class EventSystem:
         if event_name in self._event_handlers:
             for callback in self._event_handlers[event_name]:
                 try:
-                    result = callback(**kwargs)
-                    results.append(result)
+                    logger.info(f"[事件系统] 执行处理器: {callback.__name__}, 是否异步: {asyncio.iscoroutinefunction(callback)}")
+                    # 处理异步回调
+                    if asyncio.iscoroutinefunction(callback):
+                        # 检查是否在事件循环中
+                        try:
+                            loop = asyncio.get_event_loop()
+                            # 如果循环正在运行，使用create_task
+                            if loop.is_running():
+                                logger.info(f"[事件系统] 在运行中的事件循环执行异步回调")
+                                task = loop.create_task(callback(**kwargs))
+                                results.append(task)
+                            else:
+                                # 如果循环没有运行，运行直到完成
+                                logger.info(f"[事件系统] 在非运行中的事件循环执行异步回调")
+                                result = loop.run_until_complete(callback(**kwargs))
+                                results.append(result)
+                        except RuntimeError:
+                            # 如果没有事件循环，创建一个新的
+                            logger.info(f"[事件系统] 没有事件循环，创建新循环执行异步回调")
+                            new_loop = asyncio.new_event_loop()
+                            asyncio.set_event_loop(new_loop)
+                            try:
+                                result = new_loop.run_until_complete(callback(**kwargs))
+                                results.append(result)
+                            finally:
+                                # 清理新创建的循环
+                                try:
+                                    new_loop.run_until_complete(new_loop.shutdown_asyncgens())
+                                    new_loop.close()
+                                except:
+                                    pass
+                    else:
+                        # 同步回调直接执行
+                        logger.info(f"[事件系统] 执行同步回调")
+                        result = callback(**kwargs)
+                        results.append(result)
                 except Exception as e:
-                    logger.error(f"处理事件 {event_name} 时出错: {e}")
+                    logger.error(f"[事件系统] 处理事件 {event_name} 时出错: {e}")
+                    logger.error(f"[事件系统] 错误堆栈: {traceback.format_exc()}")
         
-        logger.debug(f"已发布事件: {event_name}, 参数: {kwargs}")
+        logger.info(f"[事件系统] 事件 {event_name} 发布完成，处理结果数量: {len(results)}")
         return results
     
     def add_middleware(self, middleware: Callable) -> None:
@@ -156,6 +204,7 @@ def publish_event(event_name: str, **kwargs) -> List[Any]:
     """
     便捷函数：发布事件
     """
+    logger.info(f"[事件系统] 通过publish_event函数发布: {event_name}")
     return event_system.publish(event_name, **kwargs)
 
 
