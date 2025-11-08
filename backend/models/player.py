@@ -1,9 +1,18 @@
 
 import json
-from typing import Dict, List, Optional
+import time
+from typing import Dict, List, Optional, Any
 from core.events import publish_event, EVENTS
 from config import cfg
 import logging
+
+# 尝试导入存档管理器
+_HAS_ARCHIVE_MANAGER = False
+try:
+    from managers.archive_manager import get_archive_manager
+    _HAS_ARCHIVE_MANAGER = True
+except ImportError:
+    pass
 
 
 class Player:
@@ -47,12 +56,17 @@ class Player:
 
         # WebSocket连接（暂时为None，连接建立后设置）
         self.connection = None
+        
+        # 存档相关标记
+        self.last_save_time = 0
+        self.unsaved_changes = False
 
     def take_damage(self, amount: int, source=None) -> int:
         """处理玩家受伤"""
         # 计算实际伤害（防御减免）
         actual_damage = max(1, amount - self.defense // 2)
         self.health = max(0, self.health - actual_damage)
+        self.unsaved_changes = True
 
         # 发布伤害事件
         publish_event(EVENTS['player:damage'], 
@@ -71,6 +85,7 @@ class Player:
         previous_health = self.health
         self.health = min(self.max_health, self.health + amount)
         actual_heal = self.health - previous_health
+        self.unsaved_changes = True
         
         # 发布治疗事件
         if actual_heal > 0:
@@ -85,6 +100,7 @@ class Player:
         """消耗魔法值"""
         if self.mana >= amount:
             self.mana -= amount
+            self.unsaved_changes = True
             return True
         return False
 
@@ -92,11 +108,13 @@ class Player:
         """恢复玩家魔法值"""
         previous_mana = self.mana
         self.mana = min(self.max_mana, self.mana + amount)
+        self.unsaved_changes = True
         return self.mana - previous_mana
 
     def gain_experience(self, amount: int) -> bool:
         """增加经验值并检查升级"""
         self.experience += amount
+        self.unsaved_changes = True
         leveled_up = False
 
         while self.experience >= self.experience_to_next_level:
@@ -120,6 +138,9 @@ class Player:
 
         # 更新升级所需经验
         self.experience_to_next_level = int(self.experience_to_next_level * 1.5)
+        
+        # 标记需要保存
+        self.unsaved_changes = True
         
         # 发布升级事件
         publish_event(EVENTS['player:level_up'], 
@@ -163,6 +184,7 @@ class Player:
         max_bag_size = getattr(cfg.player, "MAX_BAG_SIZE", 20)
         if len(self.bag) < max_bag_size:
             self.bag.append(item_id)
+            self.unsaved_changes = True
             # 发布拾取物品事件
             publish_event(EVENTS['item:pickup'], 
                          player_id=self.player_id,
@@ -174,6 +196,7 @@ class Player:
         """从背包中移除物品"""
         if item_id in self.bag:
             self.bag.remove(item_id)
+            self.unsaved_changes = True
             # 发布丢弃物品事件
             publish_event(EVENTS['item:drop'], 
                          player_id=self.player_id,
@@ -186,26 +209,35 @@ class Player:
         if params is None:
             params = {}
         self.status_effects[effect_name] = {"duration": duration, "params": params}
+        self.unsaved_changes = True
 
     def remove_status_effect(self, effect_name: str):
         """移除玩家的状态效果"""
         if effect_name in self.status_effects:
             del self.status_effects[effect_name]
+            self.unsaved_changes = True
 
     def update_status_effects(self):
         """更新所有状态效果的持续时间"""
         to_remove = []
+        has_changes = False
         for effect_name, effect_data in self.status_effects.items():
-            effect_data["duration"] -= 1
+            if effect_data["duration"] > 0:
+                effect_data["duration"] -= 1
+                has_changes = True
             if effect_data["duration"] <= 0:
                 to_remove.append(effect_name)
 
         # 移除过期效果
         for effect_name in to_remove:
             self.remove_status_effect(effect_name)
+            has_changes = True
+            
+        if has_changes:
+            self.unsaved_changes = True
 
-    def to_dict(self) -> Dict:
-        """将玩家数据序列化为字典"""
+    def to_dict(self) -> Dict[str, Any]:
+        """将玩家数据序列化为字典，适用于持久化存储"""
         return {
             "player_id": self.player_id,
             "name": self.name,
@@ -222,25 +254,46 @@ class Player:
             "bag": self.bag,
             "skills": self.skills,
             "status_effects": self.status_effects,
+            "is_in_combat": self.is_in_combat,
+            "combat_target": self.combat_target,
+            "last_save_time": self.last_save_time,
+            "version": "1.0"  # 数据版本，用于未来兼容性
         }
 
     @classmethod
-    def from_dict(cls, player_data: Dict, player_id: str) -> "Player":
-        """从字典数据创建玩家对象"""
+    def from_dict(cls, player_data: Dict[str, Any], player_id: str) -> "Player":
+        """从字典数据创建玩家对象，支持从持久化存储加载"""
+        # 创建基础玩家对象
         player = cls(player_id, player_data["name"])
-        player.level = player_data["level"]
-        player.experience = player_data["experience"]
-        player.experience_to_next_level = player_data["experience_to_next_level"]
-        player.health = player_data["health"]
-        player.max_health = player_data["max_health"]
-        player.mana = player_data["mana"]
-        player.max_mana = player_data["max_mana"]
-        player.attack = player_data["attack"]
-        player.defense = player_data["defense"]
-        player.current_room_id = player_data["current_room_id"]
-        player.bag = player_data["bag"]
-        player.skills = player_data["skills"]
-        player.status_effects = player_data["status_effects"]
+        
+        # 核心属性
+        player.level = player_data.get("level", 1)
+        player.experience = player_data.get("experience", 0)
+        player.experience_to_next_level = player_data.get("experience_to_next_level", 100)
+        player.health = player_data.get("health", player.max_health)
+        player.max_health = player_data.get("max_health", player.max_health)
+        player.mana = player_data.get("mana", player.max_mana)
+        player.max_mana = player_data.get("max_mana", player.max_mana)
+        player.attack = player_data.get("attack", player.attack)
+        player.defense = player_data.get("defense", player.defense)
+        
+        # 状态信息
+        player.current_room_id = player_data.get("current_room_id", None)
+        player.bag = player_data.get("bag", [])
+        player.skills = player_data.get("skills", {})
+        player.status_effects = player_data.get("status_effects", {})
+        
+        # 战斗相关
+        player.is_in_combat = player_data.get("is_in_combat", False)
+        player.combat_target = player_data.get("combat_target", None)
+        
+        # 存档相关
+        player.last_save_time = player_data.get("last_save_time", 0)
+        player.unsaved_changes = False  # 加载后标记为已保存
+        
+        # 设置为离线状态，等待连接时更新
+        player.is_online = False
+        
         return player
 
     def send_message(self, message: str):
@@ -255,10 +308,52 @@ class Player:
         except Exception as e:
             self.logger.error(f"发送消息失败: {e}")
     
+    def save(self) -> bool:
+        """直接保存玩家数据到存档系统
+        
+        这是一个便捷方法，允许玩家对象直接调用存档功能
+        
+        Returns:
+            bool: 是否保存成功
+        """
+        if not _HAS_ARCHIVE_MANAGER:
+            return False
+        
+        try:
+            archive_manager = get_archive_manager()
+            if not archive_manager:
+                return False
+            
+            # 创建玩家存档数据
+            player_save_data = {
+                "type": "player",
+                "version": "1.0",
+                "timestamp": time.time(),
+                "player_data": self.to_dict()
+            }
+            
+            # 使用玩家ID作为存档名称
+            save_name = f"player_{self.player_id[:8]}"
+            
+            # 保存到存档系统
+            save_info = archive_manager.save_game(player_save_data, save_name)
+            
+            if save_info:
+                # 更新保存时间和状态
+                self.last_save_time = time.time()
+                self.unsaved_changes = False
+                return True
+                
+        except Exception as e:
+            self.logger.error(f"玩家 {self.player_id} 保存失败: {e}")
+            
+        return False
+    
     def move_to_room(self, room_id: str):
         """移动玩家到指定房间"""
         old_room_id = self.current_room_id
         self.current_room_id = room_id
+        self.unsaved_changes = True
         
         # 发布离开旧房间事件
         if old_room_id:

@@ -1,6 +1,7 @@
+
 """
-存档管理模块
-负责游戏状态的保存和加载
+存档管理器模块
+负责游戏数据的保存和加载，替代原有的SaveHandler
 """
 import json
 import os
@@ -10,19 +11,23 @@ from datetime import datetime
 from typing import Dict, Any, Optional, List
 import config
 
-# 尝试导入加密模块，但允许它不存在
-ENCRYPTION_AVAILABLE = False
+# 尝试导入新的持久化系统
+_HAS_PERSISTENCE_ENGINE = False
 try:
-    from save.encryption import Encryption
-    ENCRYPTION_AVAILABLE = True
+    from core.persistence import StorageEngine
+    from core.persistence.adapters import SaveHandlerAdapter
+    _HAS_PERSISTENCE_ENGINE = True
+    print("New persistence engine available")
 except ImportError:
-    pass
+    print("New persistence engine not available, using legacy save system")
 
 
-class SaveHandler:
-    """存档处理器，负责游戏状态的保存和加载"""
+class ArchiveManager:
+    """存档管理器，负责游戏数据的保存和加载"""
     
-    def __init__(self, save_dir: str = None):
+    def __init__(self, db_manager, save_dir: str = None): 
+        self.db_manager = db_manager
+        
         # 使用配置文件中的默认存档目录或传入的值
         default_save_dir = getattr(config, 'DEFAULT_SAVE_DIR', './saves')
         self.save_dir = save_dir if save_dir is not None else default_save_dir
@@ -31,11 +36,29 @@ class SaveHandler:
         if not os.path.exists(self.save_dir):
             os.makedirs(self.save_dir)
         
-        # 存档加密器（如果可用）
-        self.encryption = Encryption() if ENCRYPTION_AVAILABLE else None
+        # 初始化持久化引擎适配器（如果可用）
+        self.use_persistence_engine = _HAS_PERSISTENCE_ENGINE
+        self.adapter = None
         
-        # 默认使用加密（如果可用）
-        self.use_encryption = getattr(config, 'DEFAULT_ENCRYPT_SAVES', ENCRYPTION_AVAILABLE)
+        if self.use_persistence_engine:
+            try:
+                # 创建存储引擎实例
+                storage_engine = StorageEngine(
+                    storage_dir=os.path.join(self.save_dir, "data"),
+                    backup_dir=os.path.join(self.save_dir, "backups"),
+                    auto_backup=True,
+                    backup_interval=3600
+                )
+                # 创建适配器
+                self.adapter = SaveHandlerAdapter(storage_engine)
+                print("Using new persistence engine for archive operations")
+                
+                # 检查是否有旧版存档需要导入
+                self._check_and_import_legacy_saves()
+            except Exception as e:
+                print(f"Failed to initialize persistence engine: {e}")
+                self.use_persistence_engine = False
+                self.adapter = None
     
     def save_game(self, game_state: Dict[str, Any], save_name: str = None) -> Dict[str, Any]:
         """保存游戏状态
@@ -47,6 +70,15 @@ class SaveHandler:
         Returns:
             Dict[str, Any]: 存档信息，包含存档ID、名称、路径等
         """
+        # 如果使用新的持久化引擎
+        if self.use_persistence_engine and self.adapter:
+            save_info = self.adapter.save_game(game_state, save_name)
+            # 调整存档ID格式以匹配旧系统（只使用前8位）
+            if save_info and "save_id" in save_info:
+                save_info["save_id"] = save_info["save_id"][:8]
+            return save_info
+        
+        # 传统文件存储方式作为后备
         # 生成存档ID和名称
         save_id = str(uuid.uuid4())
         if not save_name:
@@ -70,30 +102,21 @@ class SaveHandler:
         # 序列化数据
         json_data = json.dumps(save_data, indent=2, ensure_ascii=False)
         
-        # 加密数据（如果启用）
-        if self.use_encryption and self.encryption:
-            data_to_write = self.encryption.encrypt(json_data)
-            file_extension = ".save"  # 加密文件使用.save扩展名
-        else:
-            data_to_write = json_data
-            file_extension = ".json"  # 未加密文件使用.json扩展名
+        # 直接使用JSON格式存储，不加密
+        file_extension = ".json"
         
         # 构建文件路径
         filename = f"{save_name}_{save_id[:8]}{file_extension}"
         save_path = os.path.join(self.save_dir, filename)
         
         # 写入文件
-        with open(save_path, 'wb' if self.use_encryption and self.encryption else 'w', 
-                  encoding='utf-8' if not (self.use_encryption and self.encryption) else None) as f:
-            if self.use_encryption and self.encryption:
-                f.write(data_to_write)
-            else:
-                f.write(json_data)
+        with open(save_path, 'w', encoding='utf-8') as f:
+            f.write(json_data)
         
         # 更新存档信息
         save_info["file_path"] = save_path
         save_info["file_size"] = os.path.getsize(save_path)
-        save_info["encrypted"] = self.use_encryption and self.encryption is not None
+        save_info["encrypted"] = False
         
         # 创建备份（如果配置了备份）
         if getattr(config, 'ENABLE_SAVE_BACKUPS', True):
@@ -111,25 +134,31 @@ class SaveHandler:
         Returns:
             Dict[str, Any] or None: 游戏状态，如果找不到存档或加载失败则返回None
         """
+        # 如果使用新的持久化引擎
+        if self.use_persistence_engine and self.adapter:
+            result = self.adapter.load_game(save_id, save_name)
+            if result is not None:
+                return result
+            # 如果在新系统中未找到，尝试在旧系统中查找
+            print(f"Save not found in new persistence engine, checking legacy saves")
+        
+        # 传统文件存储方式作为后备
         # 查找存档文件
         save_file = self._find_save_file(save_id, save_name)
         if not save_file:
             return None
         
         try:
-            # 判断文件是否加密
-            is_encrypted = save_file.endswith(".save")
-            
-            # 读取文件
-            with open(save_file, 'rb' if is_encrypted else 'r', 
-                      encoding='utf-8' if not is_encrypted else None) as f:
-                if is_encrypted and self.encryption:
-                    # 解密文件
-                    encrypted_data = f.read()
-                    json_data = self.encryption.decrypt(encrypted_data)
-                else:
-                    # 直接读取JSON
-                    json_data = f.read() if is_encrypted else f.read()
+            # 直接读取JSON文件（支持旧的.save扩展名文件，但不再加密）
+            try:
+                # 首先尝试以文本模式读取
+                with open(save_file, 'r', encoding='utf-8') as f:
+                    json_data = f.read()
+            except UnicodeDecodeError:
+                # 如果失败（可能是旧的加密文件），尝试以二进制读取（但不尝试解密）
+                # 这里我们只尝试作为纯文本读取，解密功能已移除
+                print(f"Warning: Could not read {save_file} as text. This might be an old encrypted save.")
+                return None
             
             # 解析JSON
             save_data = json.loads(json_data)
@@ -150,6 +179,40 @@ class SaveHandler:
         
         Returns:
             List[Dict[str, Any]]: 存档信息列表
+        """
+        saves = []
+        
+        # 如果使用新的持久化引擎
+        if self.use_persistence_engine and self.adapter:
+            new_saves = self.adapter.list_saves()
+            # 调整新系统中的存档ID格式以匹配旧系统（只使用前8位）
+            for save in new_saves:
+                if "save_id" in save:
+                    save["save_id"] = save["save_id"][:8]
+            saves.extend(new_saves)
+            
+            # 列出旧版存档
+            legacy_saves = self._list_legacy_saves()
+            
+            # 合并新旧存档，避免重复（基于save_id）
+            new_save_ids = {save['save_id'] for save in saves}
+            for legacy_save in legacy_saves:
+                if legacy_save['save_id'] not in new_save_ids:
+                    saves.append(legacy_save)
+        else:
+            # 只列出旧版存档
+            saves = self._list_legacy_saves()
+        
+        # 按时间戳排序
+        saves.sort(key=lambda x: x.get("timestamp", 0), reverse=True)
+        
+        return saves
+        
+    def _list_legacy_saves(self) -> List[Dict[str, Any]]:
+        """列出旧版存档
+        
+        Returns:
+            List[Dict[str, Any]]: 旧版存档信息列表
         """
         saves = []
         
@@ -174,9 +237,6 @@ class SaveHandler:
                     save_info["encrypted"] = filename.endswith(".save")
                     saves.append(save_info)
         
-        # 按时间戳排序
-        saves.sort(key=lambda x: x.get("timestamp", 0), reverse=True)
-        
         return saves
     
     def delete_save(self, save_id: str = None, save_name: str = None) -> bool:
@@ -189,6 +249,12 @@ class SaveHandler:
         Returns:
             bool: 是否删除成功
         """
+        # 首先尝试在新系统中删除
+        if self.use_persistence_engine and self.adapter:
+            if self.adapter.delete_save(save_id, save_name):
+                return True
+        
+        # 然后尝试在旧系统中删除
         # 查找存档文件
         save_file = self._find_save_file(save_id, save_name)
         if not save_file:
@@ -212,6 +278,27 @@ class SaveHandler:
         Returns:
             bool: 是否重命名成功
         """
+        # 首先尝试在新系统中重命名
+        if self.use_persistence_engine and self.adapter:
+            # 查找存档
+            game_state = self.adapter.load_game(save_id, save_name)
+            if game_state:
+                # 获取存档ID
+                save_info = None
+                for save in self.adapter.list_saves():
+                    if (save_id and save['save_id'].startswith(save_id)) or \
+                       (save_name and save['save_name'] == save_name):
+                        save_info = save
+                        break
+                
+                if save_info:
+                    # 删除旧存档
+                    self.adapter.delete_save(save_info['save_id'])
+                    # 创建新存档
+                    self.adapter.save_game(game_state, new_name)
+                    return True
+        
+        # 然后尝试在旧系统中重命名
         # 查找存档文件
         old_file = self._find_save_file(save_id, save_name)
         if not old_file:
@@ -247,27 +334,79 @@ class SaveHandler:
         for save_info in saves:
             save_id = save_info["save_id"]
             
-            try:
-                # 加载存档以验证
-                save_file = save_info["file_path"]
-                is_encrypted = save_file.endswith(".save")
-                
-                # 读取并解析存档
-                with open(save_file, 'rb' if is_encrypted else 'r', 
-                          encoding='utf-8' if not is_encrypted else None) as f:
-                    if is_encrypted and self.encryption:
-                        encrypted_data = f.read()
-                        json_data = self.encryption.decrypt(encrypted_data)
-                    else:
-                        json_data = f.read() if is_encrypted else f.read()
-                
-                save_data = json.loads(json_data)
-                results[save_id] = self._validate_save(save_data)
-                
-            except Exception:
-                results[save_id] = False
+            # 检查是否为新系统的存档
+            is_new_system = "file_path" in save_info and isinstance(save_info["file_path"], str) and save_info["file_path"].startswith("save_")
+            
+            if is_new_system and self.use_persistence_engine and self.adapter:
+                try:
+                    # 在新系统中验证
+                    game_state = self.adapter.load_game(save_id=save_id)
+                    results[save_id] = game_state is not None
+                except Exception:
+                    results[save_id] = False
+            else:
+                # 在旧系统中验证
+                try:
+                    # 加载存档以验证
+                    save_file = save_info["file_path"]
+                    is_encrypted = save_file.endswith(".save")
+                    
+                    # 读取并解析存档（不再尝试解密）
+                    try:
+                        with open(save_file, 'r', encoding='utf-8') as f:
+                            json_data = f.read()
+                    except UnicodeDecodeError:
+                        print(f"Warning: Could not read {save_file} as text. This might be an old encrypted save.")
+                        results[save_id] = False
+                        continue
+                    
+                    save_data = json.loads(json_data)
+                    results[save_id] = self._validate_save(save_data)
+                    
+                except Exception:
+                    results[save_id] = False
         
         return results
+        
+    def _check_and_import_legacy_saves(self):
+        """检查并导入旧版存档
+        
+        当新系统首次运行时，检查是否有旧版存档需要导入
+        """
+        try:
+            # 检查是否已有导入标记
+            import_marker = os.path.join(self.save_dir, ".imported")
+            if os.path.exists(import_marker):
+                print("Legacy saves already imported")
+                return
+            
+            # 统计旧版存档数量
+            legacy_count = 0
+            for filename in os.listdir(self.save_dir):
+                if (filename.startswith("save_") or filename.count('_') > 0) and not filename.endswith(".bak"):
+                    legacy_count += 1
+            
+            if legacy_count == 0:
+                print("No legacy saves found to import")
+                return
+            
+            print(f"Found {legacy_count} legacy saves to import")
+            
+            # 导入旧版存档
+            from core.persistence.adapters import LegacyImporter
+            importer = LegacyImporter(self.adapter.storage_engine, self.save_dir)
+            results = importer.import_all_saves()
+            
+            # 记录导入结果
+            success_count = sum(1 for success in results.values() if success)
+            print(f"Imported {success_count}/{legacy_count} legacy saves")
+            
+            # 创建导入标记
+            with open(import_marker, 'w') as f:
+                f.write(f"Imported {success_count} saves on {datetime.now().isoformat()}")
+                
+        except Exception as e:
+            print(f"Failed to import legacy saves: {e}")
     
     def _find_save_file(self, save_id: str = None, save_name: str = None) -> Optional[str]:
         """查找存档文件
@@ -454,18 +593,18 @@ class GameStateSerializer:
         }
 
 
-# 全局存档处理器实例
-_save_handler_instance = None
+# 全局存档管理器实例
+_archive_manager_instance = None
 
-def get_save_handler() -> SaveHandler:
-    """获取存档处理器实例
+def get_archive_manager(db_manager=None) -> ArchiveManager:
+    """获取存档管理器实例
     
     Returns:
-        SaveHandler: 存档处理器
+        ArchiveManager: 存档管理器
     """
-    global _save_handler_instance
+    global _archive_manager_instance
     
-    if _save_handler_instance is None:
-        _save_handler_instance = SaveHandler()
+    if _archive_manager_instance is None:
+        _archive_manager_instance = ArchiveManager(db_manager)
     
-    return _save_handler_instance
+    return _archive_manager_instance

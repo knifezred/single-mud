@@ -90,7 +90,7 @@ class AuthService:
         if not player:
             player = self.player_manager.add_player_by_credentials(username, password)
             player.is_online = True
-            player.current_room_id = "room_start"
+            player.current_room_id = "village_entrance"
             
             response_data = self._create_login_response(
                 player, 

@@ -1,0 +1,221 @@
+{
+  "id": "qingyun_village",
+  "name": "青云村",
+  "desc": "位于越国边境的普通山村，背靠连绵的黑煞山脉，村中偶有猎户提及山中藏有灵草，却也流传着妖兽出没的传闻",
+  "regions": [
+    {
+      "id": "village_inner",
+      "name": "村内区域",
+      "desc": "青云村的核心居住区，泥土路两旁散落着数十间木屋，炊烟袅袅中夹杂着孩童的嬉闹声",
+      "rooms": [
+        {
+          "id": "village_entrance",
+          "name": "村口",
+          "desc": "青云村的入口，立着一块半朽的木牌，上书'青云村'三字。左侧是丈许高的土坯墙，右侧是一片茂密的竹林",
+          "exits": [
+            {
+              "direction": "east",
+              "room": "village_street",
+              "desc": "向东进入村内主街"
+            },
+            {
+              "direction": "west",
+              "room": "outer_road",
+              "desc": "向西通往外界的土路"
+            }
+          ],
+          "objects": ["decayed_sign", "stone_mill"],
+          "npcs": ["woodcutter_li"],
+          "properties": { "safe": true, "canRest": false }
+        },
+        {
+          "id": "village_street",
+          "name": "主街",
+          "desc": "村内唯一的主街，两旁有几间简陋的店铺。北侧是铁匠铺，南侧是药铺，空气中弥漫着铁屑与草药混合的气味",
+          "exits": [
+            {
+              "direction": "west",
+              "room": "village_entrance",
+              "desc": "向西回到村口"
+            },
+            {
+              "direction": "north",
+              "room": "blacksmith_shop",
+              "desc": "向北进入铁匠铺"
+            },
+            {
+              "direction": "south",
+              "room": "apothecary",
+              "desc": "向南进入药铺"
+            },
+            {
+              "direction": "east",
+              "room": "village_square",
+              "desc": "向东通往村中心广场"
+            }
+          ],
+          "objects": ["well", "horse_trough"],
+          "npcs": ["street_vendor", "wandering_child"],
+          "properties": { "safe": true, "canRest": false }
+        },
+        {
+          "id": "blacksmith_shop",
+          "name": "王铁匠铺",
+          "desc": "屋内闷热难当，墙角堆着各式农具与兵器坯子。铁匠王虎正抡着大锤敲打烧红的铁块，火星四溅",
+          "exits": [
+            {
+              "direction": "south",
+              "room": "village_street",
+              "desc": "向南回到主街"
+            }
+          ],
+          "objects": ["anvil", "forge", "weapon_rack"],
+          "npcs": ["blacksmith_wang"],
+          "properties": { "safe": true, "canRest": false }
+        },
+        {
+          "id": "apothecary",
+          "name": "李药铺",
+          "desc": "狭小的房间里摆满了药柜，空气中漂浮着浓郁的药香。柜台上放着几包晒干的草药，其中一株带着淡淡的灵气波动",
+          "exits": [
+            {
+              "direction": "north",
+              "room": "village_street",
+              "desc": "向北回到主街"
+            }
+          ],
+          "objects": ["medicine_cabinet", "mortar", "drying_herbs"],
+          "npcs": ["apothecary_li"],
+          "properties": { "safe": true, "canRest": true }
+        },
+        {
+          "id": "village_square",
+          "name": "村中心广场",
+          "desc": "村中最大的空地，中央有棵百年老槐树，树干上系着村民祈福的红绳。树下聚集着几位老者正在闲聊",
+          "exits": [
+            {
+              "direction": "west",
+              "room": "village_street",
+              "desc": "向西通往主街"
+            },
+            {
+              "direction": "north",
+              "room": "village_head_house",
+              "desc": "向北进入村长家"
+            },
+            {
+              "direction": "east",
+              "room": "farmland_edge",
+              "desc": "向东通往村外农田"
+            }
+          ],
+          "objects": ["old_locust_tree", "stone_bench"],
+          "npcs": ["village_head_zhang", "elder_chen"],
+          "properties": { "safe": true, "canRest": true }
+        },
+        {
+          "id": "village_head_house",
+          "name": "村长家",
+          "desc": "村中最气派的木屋，屋内陈设简单却整洁。墙上挂着一张泛黄的地图，标注着黑煞山脉的部分区域",
+          "exits": [
+            {
+              "direction": "south",
+              "room": "village_square",
+              "desc": "向南回到广场"
+            }
+          ],
+          "objects": ["wooden_table", "mountain_map", "bronze_coin_box"],
+          "npcs": ["village_head_wife"],
+          "properties": { "safe": true, "canRest": true }
+        }
+      ]
+    },
+    {
+      "id": "village_outer",
+      "name": "村外区域",
+      "desc": "青云村周边的自然区域，包含农田、竹林和通往黑煞山脉的入口",
+      "rooms": [
+        {
+          "id": "outer_road",
+          "name": "村外土路",
+          "desc": "连接青云村与外界的黄土路，路面坑洼不平。西侧远方隐约可见其他村落的轮廓，东侧则是青云村的入口",
+          "exits": [
+            {
+              "direction": "east",
+              "room": "village_entrance",
+              "desc": "向东进入青云村"
+            },
+            {
+              "direction": "west",
+              "room": "crossroad",
+              "desc": "向西通往三岔路口"
+            }
+          ],
+          "objects": ["broken_cart", "road_sign"],
+          "npcs": ["traveling_merchant"],
+          "properties": { "safe": true, "canRest": false }
+        },
+        {
+          "id": "farmland_edge",
+          "name": "农田边缘",
+          "desc": "村东的农田，种着耐旱的谷物。田埂上有几个稻草人，远处传来农夫的吆喝声",
+          "exits": [
+            {
+              "direction": "west",
+              "room": "village_square",
+              "desc": "向西回到村广场"
+            },
+            {
+              "direction": "northeast",
+              "room": "bamboo_forest",
+              "desc": "向东北进入竹林"
+            }
+          ],
+          "objects": ["scarecrow", "watering_can"],
+          "npcs": ["farmer_niu"],
+          "properties": { "safe": true, "canRest": false }
+        },
+        {
+          "id": "bamboo_forest",
+          "name": "青竹林",
+          "desc": "茂密的竹林，高大的竹子遮天蔽日，地面覆盖着厚厚的竹叶。风吹过竹林发出沙沙声，偶尔能听到鸟雀惊飞的声音",
+          "exits": [
+            {
+              "direction": "southwest",
+              "room": "farmland_edge",
+              "desc": "向西南回到农田"
+            },
+            {
+              "direction": "north",
+              "room": "mountain_foot",
+              "desc": "向北通往黑煞山脉山脚"
+            }
+          ],
+          "objects": ["bamboo_shoots", "hunter_trap"],
+          "npcs": ["wild_rabbit", "hunter_wang"],
+          "properties": { "safe": false, "canRest": false }
+        },
+        {
+          "id": "mountain_foot",
+          "name": "黑煞山脉山脚",
+          "desc": "黑煞山脉的入口处，乱石嶙峋，杂草丛生。一条蜿蜒的小径通向山中，路边立着一块警示牌，上面写着'妖兽出没，慎入'",
+          "exits": [
+            {
+              "direction": "south",
+              "room": "bamboo_forest",
+              "desc": "向南回到竹林"
+            },
+            {
+              "direction": "north",
+              "room": "mountain_path",
+              "desc": "向北进入山中路径"
+            }
+          ],
+          "objects": ["warning_sign", "discarded_spear"],
+          "npcs": ["feral_dog"],
+          "properties": { "safe": false, "canRest": false }
+        }
+      ]
+    }
+  ]
+}
