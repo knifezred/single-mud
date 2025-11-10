@@ -40,7 +40,7 @@ class Player:
         self.defense = default_defense
         self.level = 1
         self.experience = initial_experience
-        self.experience_to_next_level = 100
+        self.experience_to_next_level = getattr(cfg.player, "EXP_TO_NEXT_LEVEL", 100)
 
         # 状态信息
         self.current_room_id: Optional[str] = None

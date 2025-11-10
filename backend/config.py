@@ -42,42 +42,6 @@ class WorldConfig(ConfigSection):
         self.DEFAULT_TIME_OF_DAY = "morning"  # 默认一天中的时间
         self.STARTING_DAY_CYCLE = 0  # 起始天数
 
-        # 默认区域配置
-        self.DEFAULT_AREAS = [
-            {"area_id": "main", "name": "主区域", "description": "游戏的主要区域"}
-        ]
-
-        # 默认房间配置
-        self.DEFAULT_ROOMS = [
-            {
-                "room_id": "room_start",
-                "name": "起始大厅",
-                "description": "一个宽敞的大厅，墙壁上挂着古老的火把。这里是你的冒险开始的地方。",
-                "area_id": "main",
-            },
-            {
-                "room_id": "room_forest",
-                "name": "幽暗森林",
-                "description": "茂密的树林遮挡了大部分阳光，周围传来各种奇怪的声音。",
-                "area_id": "main",
-            },
-            {
-                "room_id": "room_cave",
-                "name": "神秘洞穴",
-                "description": "一个黑暗潮湿的洞穴，地面上有奇怪的足迹。",
-                "area_id": "main",
-            },
-        ]
-
-        # 默认房间连接配置
-        self.DEFAULT_ROOM_CONNECTIONS = [
-            {"from_room": "room_start", "direction": "north", "to_room": "room_forest"},
-            {"from_room": "room_forest", "direction": "south", "to_room": "room_start"},
-            {"from_room": "room_forest", "direction": "north", "to_room": "room_cave"},
-            {"from_room": "room_cave", "direction": "south", "to_room": "room_forest"},
-        ]
-
-
 class CombatConfig(ConfigSection):
     """战斗系统配置"""
 
@@ -98,6 +62,7 @@ class PlayerConfig(ConfigSection):
         self.DEFAULT_ATTACK = 10
         self.DEFAULT_DEFENSE = 5
         self.MAX_BAG_SIZE = 20  # 最大背包容量
+        self.EXP_TO_NEXT_LEVEL = 100  # 升级所需经验值
 
 
 class AuthConfig(ConfigSection):
@@ -116,6 +81,18 @@ class NPCConfig(ConfigSection):
     def __init__(self):
         self.MAX_COUNT = 50  # 同时存在的最大NPC数量
         self.AGGRO_RADIUS = 3  # NPC仇恨半径(房间数)
+        self.RESPAWN_TIME = 60  # NPC复活时间(秒)
+        self.DEFAULT_BEHAVIOR = "wander"  # 默认AI行为模式
+        # 基础NPC属性
+        self.DEFAULT_HEALTH = 100
+        self.DEFAULT_ATTACK = 10
+        self.DEFAULT_DEFENSE = 5
+        self.DEFAULT_LEVEL = 1
+        # 敌人NPC默认属性
+        self.DEFAULT_ENEMY_STRENGTH = 5
+        self.DEFAULT_ENEMY_AGILITY = 8
+        self.DEFAULT_ENEMY_VITALITY = 20
+        self.DEFAULT_ENEMY_EXPERIENCE = 100
 
 
 class ItemConfig(ConfigSection):

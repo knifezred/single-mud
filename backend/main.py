@@ -14,11 +14,13 @@ sys.path.append(".")
 from services.game_service import GameService
 from core.events import EventSystem
 from managers.player_manager import PlayerManager
+from config import cfg
 
 
 # 设置全局日志配置
+log_level = getattr(logging, cfg.log.LEVEL, logging.INFO)
 logging.basicConfig(
-    level=logging.INFO,
+    level=log_level,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[logging.StreamHandler()],
 )

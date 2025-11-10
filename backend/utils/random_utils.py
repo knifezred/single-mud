@@ -4,8 +4,12 @@
 """
 import random
 import math
+import logging
 from typing import List, Tuple, Optional, Dict, Any, TypeVar, Callable
 import config
+
+# 获取模块日志器
+logger = logging.getLogger(__name__)
 
 T = TypeVar('T')
 
@@ -557,18 +561,18 @@ def random_choice(items: List[T], weights: List[float] = None) -> T:
 # 测试示例
 if __name__ == "__main__":
     # 初始化随机种子
-    print("=== 随机数工具测试 ===")
+    logger.debug("=== 随机数工具测试 ===")
     seed = RandomUtils.initialize_seed(12345)
-    print(f"初始化随机种子: {seed}")
+    logger.debug(f"初始化随机种子: {seed}")
     
     # 测试掷骰子
-    print("\n=== 掷骰子测试 ===")
-    print(f"1d6 = {RandomUtils.roll_dice('1d6')}")
-    print(f"2d8+4 = {RandomUtils.roll_dice('2d8+4')}")
-    print(f"3d10-2 = {RandomUtils.roll_dice('3d10-2')}")
+    logger.debug("\n=== 掷骰子测试 ===")
+    logger.debug(f"1d6 = {RandomUtils.roll_dice('1d6')}")
+    logger.debug(f"2d8+4 = {RandomUtils.roll_dice('2d8+4')}")
+    logger.debug(f"3d10-2 = {RandomUtils.roll_dice('3d10-2')}")
     
     # 测试权重随机选择
-    print("\n=== 权重随机选择测试 ===")
+    logger.debug("\n=== 权重随机选择测试 ===")
     choices = [('普通物品', 0.7), ('稀有物品', 0.2), ('传说物品', 0.1)]
     results = {}
     
@@ -577,17 +581,17 @@ if __name__ == "__main__":
         item = RandomUtils.weighted_random_choice(choices)
         results[item] = results.get(item, 0) + 1
     
-    print("模拟1000次选择的结果:")
+    logger.debug("模拟1000次选择的结果:")
     for item, count in results.items():
-        print(f"{item}: {count}次 ({count/10:.1f}%)")
+        logger.debug(f"{item}: {count}次 ({count/10:.1f}%)")
     
     # 测试随机名称生成
-    print("\n=== 随机名称生成测试 ===")
+    logger.debug("\n=== 随机名称生成测试 ===")
     for i in range(5):
-        print(RandomUtils.generate_random_name(syllables=RandomUtils.random_int(2, 3)))
+        logger.debug(RandomUtils.generate_random_name(syllables=RandomUtils.random_int(2, 3)))
     
     # 测试随机事件系统
-    print("\n=== 随机事件系统测试 ===")
+    logger.debug("\n=== 随机事件系统测试 ===")
     event_system = RandomEventSystem()
     
     # 定义一些测试事件

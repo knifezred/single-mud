@@ -289,10 +289,10 @@ class GameService:
             description="一个丑陋的地精，手持生锈的小刀。",
             current_room_id="room_forest",
         )
-        goblin.strength = 5
-        goblin.agility = 8
-        goblin.vitality = 20
-        goblin.experience = 100
+        goblin.strength = getattr(cfg.npc, "DEFAULT_ENEMY_STRENGTH", 5)
+        goblin.agility = getattr(cfg.npc, "DEFAULT_ENEMY_AGILITY", 8)
+        goblin.vitality = getattr(cfg.npc, "DEFAULT_ENEMY_VITALITY", 20)
+        goblin.experience = getattr(cfg.npc, "DEFAULT_ENEMY_EXPERIENCE", 100)
 
         # 在洞穴中添加一个神秘NPC
         mage = npc_manager.create_npc(

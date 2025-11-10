@@ -18,7 +18,7 @@ class AuthMiddleware:
         self.player_manager = player_manager
         # 优先使用构造函数参数，其次使用配置文件中的白名单
         self._unauthenticated_commands = unauthenticated_commands or getattr(
-            cfg, "WHITE_LIST_COMMANDS", ["help", "h", "login"]
+            cfg.command, "WHITE_LIST_COMMANDS", ["help", "h", "login"]
         )
 
     def authenticate(self, event_name: str, **kwargs) -> Optional[Dict[str, Any]]:

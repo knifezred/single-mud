@@ -5,6 +5,7 @@ NPC类模块
 from typing import Dict, List, Optional, Tuple, Callable
 import random
 from enum import Enum
+from config import cfg
 
 
 class NPCType(Enum):
@@ -24,11 +25,11 @@ class NPC:
         self.type = npc_type
         
         # 核心属性（敌人类型需要，其他类型可选）
-        self.health = 100
-        self.max_health = 100
-        self.attack = 10
-        self.defense = 5
-        self.level = 1
+        self.health = getattr(cfg.npc, "DEFAULT_HEALTH", 100)
+        self.max_health = getattr(cfg.npc, "DEFAULT_HEALTH", 100)
+        self.attack = getattr(cfg.npc, "DEFAULT_ATTACK", 10)
+        self.defense = getattr(cfg.npc, "DEFAULT_DEFENSE", 5)
+        self.level = getattr(cfg.npc, "DEFAULT_LEVEL", 1)
         
         # 位置信息
         self.current_room_id: Optional[str] = None
@@ -38,9 +39,9 @@ class NPC:
         self.combat_target: Optional[str] = None
         
         # AI行为
-        self.aggro_range = 1  # 仇恨范围（房间数）
+        self.aggro_range = cfg.npc.AGGRO_RADIUS  # 仇恨范围（房间数）
         self.is_hostile = npc_type == NPCType.ENEMY
-        self.behavior_pattern = "wander"  # wander, guard, patrol
+        self.behavior_pattern = getattr(cfg.npc, "DEFAULT_BEHAVIOR", "wander")  # wander, guard, patrol
         
         # 对话系统
         self.dialogues: Dict[str, List[str]] = {}
@@ -55,7 +56,7 @@ class NPC:
         # 死亡状态
         self.is_dead = False
         self.respawn_timer = 0
-        self.respawn_time = 60  # 默认60秒后复活
+        self.respawn_time = getattr(cfg.npc, "RESPAWN_TIME", 60)  # 从配置获取复活时间
     
     def take_damage(self, amount: int) -> int:
         """受到伤害"""

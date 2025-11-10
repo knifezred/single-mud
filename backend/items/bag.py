@@ -18,12 +18,11 @@ class Bag:
         self.owner = owner
         
         # 使用配置文件中的默认容量或传入的值
-        default_capacity = getattr(cfg, 'DEFAULT_BAG_CAPACITY', 20)
+        default_capacity = getattr(cfg.player, 'MAX_BAG_SIZE', 20)
         self.capacity = capacity if capacity is not None else default_capacity
         
-        # 使用配置文件中的默认重量限制或传入的值
-        default_weight_limit = getattr(cfg, 'DEFAULT_BAG_WEIGHT_LIMIT', 100.0)
-        self.weight_limit = weight_limit if weight_limit is not None else default_weight_limit
+        # 配置中没有明确的重量限制，保持默认值
+        self.weight_limit = weight_limit if weight_limit is not None else 100.0
         
         # 物品列表
         self.items: List[Item] = []

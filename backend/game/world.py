@@ -2,11 +2,16 @@
 世界地图管理模块
 管理房间、区域、传送逻辑和世界状态
 """
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Any
 import json
 import random
 from enum import Enum
 import config
+import os
+import logging
+
+# 获取模块日志器
+logger = logging.getLogger(__name__)
 
 
 class Direction(Enum):
@@ -32,7 +37,7 @@ class Room:
         self.items: List[str] = []
         
         # 房间特殊属性
-        self.properties: Dict[str, any] = {}
+        self.properties: Dict[str, Any] = {}
         
         # 区域ID
         self.area_id: Optional[str] = None
@@ -60,11 +65,11 @@ class Room:
             return True
         return False
     
-    def set_property(self, key: str, value: any):
+    def set_property(self, key: str, value: Any):
         """设置房间属性"""
         self.properties[key] = value
     
-    def get_property(self, key: str, default: any = None) -> any:
+    def get_property(self, key: str, default: Any = None) -> Any:
         """获取房间属性"""
         return self.properties.get(key, default)
     
@@ -101,7 +106,7 @@ class Area:
         self.room_ids: List[str] = []
         
         # 区域属性
-        self.properties: Dict[str, any] = {}
+        self.properties: Dict[str, Any] = {}
     
     def add_room(self, room_id: str):
         """添加房间到区域"""
@@ -115,11 +120,11 @@ class Area:
             return True
         return False
     
-    def set_property(self, key: str, value: any):
+    def set_property(self, key: str, value: Any):
         """设置区域属性"""
         self.properties[key] = value
     
-    def get_property(self, key: str, default: any = None) -> any:
+    def get_property(self, key: str, default: Any = None) -> Any:
         """获取区域属性"""
         return self.properties.get(key, default)
     
@@ -325,66 +330,129 @@ class World:
         
         return description
     
-    def set_property(self, key: str, value: any):
+    def set_property(self, key: str, value: Any):
         """设置世界属性"""
         self.properties[key] = value
     
-    def get_property(self, key: str, default: any = None) -> any:
+    def get_property(self, key: str, default: Any = None) -> Any:
         """获取世界属性"""
         return self.properties.get(key, default)
     
+    def load_map_from_json(self, map_file_path: str) -> bool:
+        """
+        从JSON文件加载地图数据
+        支持start.json格式的地图数据结构
+        
+        Args:
+            map_file_path: JSON地图文件的路径
+            
+        Returns:
+            bool: 加载是否成功
+        """
+        # 验证文件路径
+        if not os.path.exists(map_file_path):
+            logger.error(f"地图文件不存在: {map_file_path}")
+            return False
+            
+        try:
+            # 读取并解析地图文件
+            with open(map_file_path, 'r', encoding='utf-8') as f:
+                map_data = json.load(f)
+            
+            # 验证基本数据结构
+            if not isinstance(map_data, dict) or 'id' not in map_data:
+                logger.error(f"地图文件结构无效: 缺少必需的'id'字段")
+                return False
+                
+            main_map_id = map_data.get('id')
+            logger.info(f"开始加载地图: {main_map_id}")
+            
+            # 验证区域数据
+            regions = map_data.get('regions', [])
+            if not isinstance(regions, list):
+                logger.error(f"地图文件结构无效: 'regions'必须是数组")
+                return False
+                
+            loaded_areas = 0
+            loaded_rooms = 0
+            
+            # 处理每个区域
+            for region in regions:
+                # 区域数据验证
+                if not isinstance(region, dict) or 'id' not in region:
+                    logger.warning(f"跳过无效区域数据: 缺少'id'字段")
+                    continue
+                    
+                area_id = region.get('id')
+                area_name = region.get('name', '未命名区域')
+                
+                # 创建区域对象
+                area = Area(area_id, area_name, f"{area_name}区域")
+                self.add_area(area)
+                loaded_areas += 1
+                
+                # 验证房间数据
+                rooms = region.get('rooms', [])
+                if not isinstance(rooms, list):
+                    logger.warning(f"区域 '{area_id}' 的房间数据无效，跳过")
+                    continue
+                    
+                # 处理区域内的房间
+                for room_data in rooms:
+                    # 房间数据验证
+                    if not isinstance(room_data, dict) or 'id' not in room_data:
+                        logger.warning(f"区域 '{area_id}' 中跳过无效房间数据: 缺少'id'字段")
+                        continue
+                        
+                    room_id = room_data.get('id')
+                    room_name = room_data.get('name', '未命名房间')
+                    room_desc = room_data.get('desc', '这个房间没有描述。')
+                    
+                    # 创建房间对象
+                    room = Room(room_id, room_name, room_desc)
+                    room.area_id = area_id
+                    
+                    # 添加房间属性
+                    if 'properties' in room_data and isinstance(room_data['properties'], dict):
+                        room.properties = room_data['properties']
+                    
+                    # 添加房间出口
+                    if 'exits' in room_data and isinstance(room_data['exits'], dict):
+                        exits = room_data['exits']
+                        for direction, target_room_id in exits.items():
+                            if isinstance(direction, str) and isinstance(target_room_id, str):
+                                room.add_exit(direction, target_room_id)
+                    
+                    # 添加房间物品
+                    if 'objects' in room_data and isinstance(room_data['objects'], list):
+                        for obj_id in room_data['objects']:
+                            if isinstance(obj_id, str):
+                                room.add_item(obj_id)
+                    
+                    # 将房间添加到世界
+                    self.add_room(room)
+                    loaded_rooms += 1
+            
+            logger.info(f"地图加载完成: {loaded_areas} 个区域, {loaded_rooms} 个房间")
+            return loaded_rooms > 0  # 确保至少加载了一个房间
+            
+        except json.JSONDecodeError as e:
+            logger.error(f"地图文件解析错误: {e}")
+            return False
+        except PermissionError as e:
+            logger.error(f"无权限读取地图文件: {e}")
+            return False
+        except Exception as e:
+            logger.error(f"加载地图文件时发生未知错误: {e}")
+            return False
+    
     def initialize_default_world(self):
         """初始化默认世界（创建一些基础房间）"""
-        # 从配置文件加载默认世界数据
-        # 使用新的结构化配置
-        default_areas = getattr(config.cfg.world, 'DEFAULT_AREAS', [
-            {"area_id": "main", "name": "主区域", "description": "游戏的主要区域"}
-        ])
-        
-        default_rooms = getattr(config.cfg.world, 'DEFAULT_ROOMS', [
-            {
-                "room_id": "room_start",
-                "name": "起始大厅",
-                "description": "一个宽敞的大厅，墙壁上挂着古老的火把。这里是你的冒险开始的地方。",
-                "area_id": "main"
-            },
-            {
-                "room_id": "room_forest",
-                "name": "幽暗森林",
-                "description": "茂密的树林遮挡了大部分阳光，周围传来各种奇怪的声音。",
-                "area_id": "main"
-            },
-            {
-                "room_id": "room_cave",
-                "name": "神秘洞穴",
-                "description": "一个黑暗潮湿的洞穴，地面上有奇怪的足迹。",
-                "area_id": "main"
-            }
-        ])
-        
-        default_connections = getattr(config.cfg.world, 'DEFAULT_ROOM_CONNECTIONS', [
-            {"from_room": "room_start", "direction": Direction.NORTH.value, "to_room": "room_forest"},
-            {"from_room": "room_forest", "direction": Direction.SOUTH.value, "to_room": "room_start"},
-            {"from_room": "room_forest", "direction": Direction.EAST.value, "to_room": "room_cave"},
-            {"from_room": "room_cave", "direction": Direction.WEST.value, "to_room": "room_forest"}
-        ])
-        
-        # 创建区域
-        for area_data in default_areas:
-            area = Area(area_data["area_id"], area_data["name"], area_data["description"])
-            self.add_area(area)
-        
-        # 创建房间
-        for room_data in default_rooms:
-            room = Room(room_data["room_id"], room_data["name"], room_data["description"])
-            room.area_id = room_data.get("area_id")
-            self.add_room(room)
-        
-        # 连接房间
-        for connection in default_connections:
-            room = self.get_room(connection["from_room"])
-            if room:
-                room.add_exit(connection["direction"], connection["to_room"])
+        # 优先尝试从默认地图文件加载
+        default_map_path = os.path.join('backend', 'data', 'maps', 'start.json')
+        if os.path.exists(default_map_path) and self.load_map_from_json(default_map_path):
+            logger.info(f"从 {default_map_path} 加载地图成功")
+            return
     
     def to_dict(self) -> Dict:
         """转换为字典格式，用于存档"""

@@ -3,8 +3,12 @@
 提供文本格式化、颜色处理、自动换行等功能
 """
 import re
+import logging
 from typing import List, Optional, Tuple
 import config
+
+# 获取模块日志器
+logger = logging.getLogger(__name__)
 
 
 class TextUtils:
@@ -510,29 +514,29 @@ def create_notification(message: str, type: str = 'info') -> str:
 if __name__ == "__main__":
     # 测试文本换行
     long_text = "这是一段非常长的文本，用于测试自动换行功能。当文本长度超过指定宽度时，应该自动分割成多行显示，确保阅读体验良好。"
-    print("=== 文本换行测试 ===")
-    print(wrap_text(long_text, 40))
-    print()
+    logger.debug("=== 文本换行测试 ===")
+    logger.debug(wrap_text(long_text, 40))
+    logger.debug("")
     
     # 测试文本颜色
-    print("=== 文本颜色测试 ===")
-    print(color_text("这是红色文本", "red"))
-    print(color_text("这是蓝色粗体文本", "blue", "bold"))
-    print()
+    logger.debug("=== 文本颜色测试 ===")
+    logger.debug(color_text("这是红色文本", "red"))
+    logger.debug(color_text("这是蓝色粗体文本", "blue", "bold"))
+    logger.debug("")
     
     # 测试对话格式化
-    print("=== 对话格式化测试 ===")
-    print(create_dialogue("NPC", "你好，冒险者！欢迎来到我们的村庄。这里有很多任务等着你去完成。"))
-    print()
+    logger.debug("=== 对话格式化测试 ===")
+    logger.debug(create_dialogue("NPC", "你好，冒险者！欢迎来到我们的村庄。这里有很多任务等着你去完成。"))
+    logger.debug("")
     
     # 测试文本框
-    print("=== 文本框测试 ===")
-    print(TextUtils.create_box("这是一个文本框示例，用于显示重要信息或提示。", "示例文本框", 50))
-    print()
+    logger.debug("=== 文本框测试 ===")
+    logger.debug(TextUtils.create_box("这是一个文本框示例，用于显示重要信息或提示。", "示例文本框", 50))
+    logger.debug("")
     
     # 测试通知
-    print("=== 通知测试 ===")
-    print(create_notification("这是一条信息通知", "info"))
-    print(create_notification("操作成功完成", "success"))
-    print(create_notification("注意：此操作不可逆", "warning"))
-    print(create_notification("错误：无法连接到服务器", "error"))
+    logger.debug("=== 通知测试 ===")
+    logger.debug(create_notification("这是一条信息通知", "info"))
+    logger.debug(create_notification("操作成功完成", "success"))
+    logger.debug(create_notification("注意：此操作不可逆", "warning"))
+    logger.debug(create_notification("错误：无法连接到服务器", "error"))
