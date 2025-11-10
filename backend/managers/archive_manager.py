@@ -143,9 +143,23 @@ class ArchiveManager:
             print(f"Save not found in new persistence engine, checking legacy saves")
         
         # 传统文件存储方式作为后备
-        # 查找存档文件
-        save_file = self._find_save_file(save_id, save_name)
+        # 查找存档文件 - 优先使用save_id
+        save_file = None
+        
+        # 1. 首先尝试使用完整的save_id查找
+        if save_id:
+            save_file = self._find_save_file(save_id=save_id)
+            
+        # 2. 如果save_id查找失败或未提供，使用save_name查找
+        if save_file is None and save_name:
+            save_file = self._find_save_file(save_name=save_name)
+            
+        # 3. 如果都失败了，尝试同时使用两者查找
+        if save_file is None:
+            save_file = self._find_save_file(save_id=save_id, save_name=save_name)
+            
         if not save_file:
+            print(f"Failed to find save file for ID: {save_id}, Name: {save_name}")
             return None
         
         try:
@@ -416,24 +430,47 @@ class ArchiveManager:
             save_name: 存档名称
             
         Returns:
-            str or None: 存档文件路径
+            str or None: 存档文件路径，如果找不到则返回None
         """
-        # 检查存档目录
         if not os.path.exists(self.save_dir):
+            print(f"Saves directory does not exist: {self.save_dir}")
             return None
         
-        # 遍历目录
+        # 遍历存档目录
         for filename in os.listdir(self.save_dir):
             # 跳过备份文件
-            if filename.endswith(".bak"):
+            if filename.endswith('.bak'):
                 continue
+            
+            # 检查玩家存档格式 player_xxxxxxxx_xxxxxxxx.json
+            if filename.startswith('player_') and '.json' in filename:
+                # 提取ID部分 - 去除player_前缀和.json后缀
+                file_base = filename[7:].replace('.json', '')
+                # 文件名可能包含下划线分隔的部分
+                file_parts = file_base.split('_')
                 
-            # 尝试匹配ID或名称
-            if save_id and save_id[:8] in filename:
-                return os.path.join(self.save_dir, filename)
-            elif save_name and filename.startswith(save_name + "_"):
-                return os.path.join(self.save_dir, filename)
+                # 策略1: 通过完整的save_id查找
+                if save_id and save_id in file_base:
+                    return os.path.join(self.save_dir, filename)
+                
+                # 策略2: 通过save_id的前8位精确匹配第一个分隔部分
+                if save_id and len(save_id) >= 8:
+                    id_prefix = save_id[:8]
+                    if file_parts and file_parts[0] == id_prefix:
+                        return os.path.join(self.save_dir, filename)
+                
+                # 策略3: 通过save_name匹配 - 适用于player_xxxxxxxx格式的保存名
+                if save_name and save_name.startswith('player_') and len(save_name) == 15:
+                    # save_name格式为player_xxxxxxxx，提取xxxxxxxx部分
+                    name_prefix = save_name[7:]
+                    if file_parts and file_parts[0] == name_prefix:
+                        return os.path.join(self.save_dir, filename)
+                
+                # 策略4: 宽松匹配 - 文件名中包含save_name
+                if save_name and save_name in filename:
+                    return os.path.join(self.save_dir, filename)
         
+        print(f"No matching save file found for ID: {save_id}, Name: {save_name}")
         return None
     
     def _extract_save_info(self, filename: str) -> Optional[Dict[str, Any]]:

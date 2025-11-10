@@ -96,10 +96,15 @@ class PlayerManager:
     def _auto_save_players(self):
         """自动保存所有玩家数据"""
         with self.player_lock:
-            self.logger.info(f"开始自动保存 {len(self.players)} 个玩家的数据")
+            player_count = len(self.players)
+            self.logger.info(f"开始自动保存 {player_count} 个玩家的数据")
+            
+            # 当没有玩家时直接返回，避免max_workers=0错误
+            if player_count == 0:
+                return
             
             # 使用线程池并行保存
-            with ThreadPoolExecutor(max_workers=min(5, len(self.players))) as executor:
+            with ThreadPoolExecutor(max_workers=min(5, player_count)) as executor:
                 results = list(executor.map(self.save_player, self.players.values()))
             
             success_count = sum(results)
@@ -356,11 +361,14 @@ class PlayerManager:
             return None
         
         try:
-            # 构建存档名称
-            save_name = f"player_{player_id[:8]}"
+            # 直接使用player_id查找，这比使用保存名更可靠
+            # 首先尝试通过ID查找
+            save_data = self.archive_manager.load_game(save_id=player_id)
             
-            # 从存档系统加载
-            save_data = self.archive_manager.load_game(save_name=save_name)
+            # 如果通过ID查找失败，尝试通过保存名查找
+            if save_data is None:
+                save_name = f"player_{player_id[:8]}"
+                save_data = self.archive_manager.load_game(save_name=save_name)
             
             if save_data and save_data.get("type") == "player":
                 player_dict = save_data.get("player_data")

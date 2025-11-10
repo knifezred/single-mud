@@ -39,8 +39,14 @@ class MessageProcessor:
         self.message_sender = message_sender  # 用于发送消息的回调函数
         self.logger = logging.getLogger("MessageProcessor")
 
-    async def process_message(self, connection_id: str, raw_message: str):
-        """处理接收到的消息，适配前端ClientMessage格式"""
+    async def process_message(self, connection_id: str, raw_message: str, token: Optional[str] = None):
+        """处理接收到的消息，适配前端ClientMessage格式
+        
+        Args:
+            connection_id: 连接ID
+            raw_message: 原始消息内容
+            token: 从WebSocket URL参数中提取的token（可选）
+        """
         try:
             # 解析JSON消息
             message = json.loads(raw_message)
@@ -58,6 +64,10 @@ class MessageProcessor:
             # 提取可选字段
             target = message.get("target", None)
             params = message.get("params", {})
+            
+            # 优先使用URL中的token，如果消息体中也有token，则使用消息体中的token
+            if "token" in message:
+                token = message["token"]
 
             # 验证命令不为空
             if not command:
@@ -87,19 +97,19 @@ class MessageProcessor:
             elif params is not None:
                 command_params.append(params)
 
-            # 调用命令处理逻辑
-            await self.handle_command(connection_id, command, command_params)
+            # 调用命令处理逻辑，传递token参数
+            await self.handle_command(connection_id, command, command_params, token)
 
         except json.JSONDecodeError:
             await self.send_error_message(connection_id, "无效的JSON格式")
         except Exception:
             await self.send_error_message(connection_id, "处理消息时发生错误")
 
-    async def handle_command(self, connection_id: str, command: str, params: list):
+    async def handle_command(self, connection_id: str, command: str, params: list, token: Optional[str] = None):
         """处理命令 - 统一的命令处理入口，包含访问权限验证"""
         # 统一使用认证中间件验证命令访问权限
         auth_result = await self.auth_middleware.verify_command_access(
-            connection_id, command
+            connection_id, command, token
         )
 
         # 检查是否允许执行命令
@@ -115,7 +125,7 @@ class MessageProcessor:
         # 处理白名单命令
         cmd_lower = command.lower()
         if cmd_lower in cfg.command.WHITE_LIST_COMMANDS:
-            await self.handle_whitelist_command(connection_id, command, params, player)
+            await self.handle_whitelist_command(connection_id, command, params, player, token)
             return
 
         # 处理已认证用户命令
@@ -125,7 +135,7 @@ class MessageProcessor:
             )
 
     async def handle_whitelist_command(
-        self, connection_id: str, command: str, params: list, player=None
+        self, connection_id: str, command: str, params: list, player=None, token: Optional[str] = None
     ):
         """处理白名单命令（登录和帮助），返回是否是白名单命令"""
         if command == "login":

@@ -84,29 +84,43 @@ class WebSocketServer:
                 self.logger.info("WebSocket服务器停止")
                 raise
 
-    async def register_connection(self, websocket: WebSocketServerProtocol) -> str:
-        """异步注册活动连接并返回连接ID"""
-        # 尝试从路径获取token，如果失败则生成UUID
+    async def register_connection(self, websocket: WebSocketServerProtocol) -> tuple[str, Optional[str]]:
+        """异步注册活动连接并返回(连接ID, token)"""
+        # 生成唯一的连接ID
+        connection_id = str(uuid.uuid4())
+        
+        # 尝试从路径获取token
+        token = None
         try:
-            # 使用WebSocketServerProtocol的path属性获取查询参数
-            if "?token=" in websocket.path:
-                token = websocket.path.split("?token=")[1]
-                # 移除可能的额外查询参数
-                if "&" in token:
-                    token = token.split("&")[0]
-            else:
-                # 如果没有token，回退到UUID生成
-                token = str(uuid.uuid4())
-        except Exception:
-            # 任何错误都回退到UUID
-            token = str(uuid.uuid4())
+            # 使用urllib.parse正确解析URL查询参数
+            from urllib.parse import parse_qs
+            
+            # 使用websockets库提供的API获取URI
+            # 不同版本的websockets库可能有不同的属性名
+            uri = websocket.request.path if hasattr(websocket, 'request') else None
+            if not uri and hasattr(websocket, 'path'):
+                uri = websocket.path
+                
+            if uri:
+                # 提取查询字符串部分（问号后面的部分）
+                if '?' in uri:
+                    query_string = uri.split('?', 1)[1]
+                    # 解析查询参数
+                    query_params = parse_qs(query_string)
+                    # 如果存在token参数，取第一个值
+                    if 'token' in query_params:
+                        token = query_params['token'][0]
+        except Exception as e:
+            self.logger.warning(f"解析URL参数时出错: {e}")
+            # 任何错误都忽略，token保持为None
+            pass
 
-        if token in self.active_connections:
-            self.logger.warning(f"连接ID {token} 已存在，拒绝新连接")
-            return token
-        else:
-            self.active_connections[token] = websocket
-            return token
+        if connection_id in self.active_connections:
+            self.logger.warning(f"连接ID {connection_id} 已存在，生成新的")
+            connection_id = str(uuid.uuid4())
+            
+        self.active_connections[connection_id] = websocket
+        return connection_id, token
 
     async def handle_connection(self, websocket: WebSocketServerProtocol):
         """
@@ -115,7 +129,35 @@ class WebSocketServer:
         - 接收和转发消息
         - 处理连接关闭
         """
-        connection_id = await self.register_connection(websocket)
+        self.logger.debug(f"新的WebSocket连接请求")
+        
+        # 直接从websocket的request对象获取URL信息
+        token = None
+        try:
+            # 尝试从请求头中获取完整URL信息
+            if hasattr(websocket, 'request') and websocket.request:
+                # 对于websockets库，URL在request.path中
+                url_path = websocket.request.path
+                self.logger.debug(f"从请求中获取URL路径: {url_path}")
+                
+                # 直接解析查询参数
+                from urllib.parse import parse_qs
+                if '?' in url_path:
+                    query_string = url_path.split('?', 1)[1]
+                    query_params = parse_qs(query_string)
+                    if 'token' in query_params:
+                        token = query_params['token'][0]
+                        self.logger.debug(f"成功从URL解析token: {token[:10]}...")
+        except Exception as e:
+            self.logger.warning(f"获取URL参数时出错: {e}")
+        
+        # 生成连接ID
+        connection_id = str(uuid.uuid4())
+        self.logger.debug(f"为连接生成ID: {connection_id}")
+        
+        # 添加到活跃连接列表
+        self.active_connections[connection_id] = websocket
+        
         try:
             # 发送欢迎消息给新连接
             await self.send_message(
@@ -127,14 +169,59 @@ class WebSocketServer:
                 EVENTS["websocket:connect"],
                 connection_id=connection_id,
                 websocket=websocket,
+                token=token,
             )
+            
+            # 如果有token，尝试使用token自动重连
+            if token and self.player_manager:
+                self.logger.info(f"检测到token，尝试自动重连，连接ID: {connection_id}")
+                try:
+                    # 导入auth_service用于验证token
+                    from services.auth_service import AuthService
+                    auth_service = AuthService(self.player_manager)
+                    
+                    # 验证token获取player_id
+                    player_id = auth_service.verify_jwt_token(token)
+                    self.logger.debug(f"Token验证结果: player_id={player_id}")
+                    
+                    if player_id:
+                        # 首先检查内存中的玩家
+                        player = self.player_manager.get_player(player_id)
+                        
+                        # 如果内存中找不到，尝试从存档加载
+                        if not player:
+                            self.logger.info(f"内存中找不到玩家，尝试从存档加载: player_id={player_id}")
+                            player = self.player_manager.load_player(player_id)
+                        
+                        if player:
+                            # 设置玩家在线状态并关联连接
+                            player.is_online = True
+                            player.connection_id = connection_id
+                            
+                            # 建立连接和玩家的映射
+                            self.connection_to_player[connection_id] = player_id
+                            self.player_to_connection[player_id] = connection_id
+                            
+                            # 发送重连成功消息
+                            await self.send_message(
+                                connection_id,
+                                {"type": "reconnect_success", "message": "使用token自动重连成功", "player_id": player_id}
+                            )
+                            self.logger.info(f"玩家 {player_id} 通过token成功重连")
+                        else:
+                            self.logger.warning(f"Token验证成功但玩家不存在且无法从存档加载: player_id={player_id}")
+                    else:
+                        self.logger.warning(f"Token验证失败: 无效或已过期")
+                except Exception as e:
+                    self.logger.warning(f"自动重连失败: {e}")
 
             # 消息处理循环
             async for message in websocket:
                 # 直接委托消息处理给回调函数
                 if self.message_handler:
                     try:
-                        await self.message_handler(connection_id, message)
+                        # 传递connection_id, message和token给消息处理器
+                        await self.message_handler(connection_id, message, token)
                     except Exception as e:
                         self.logger.error(f"处理连接 {connection_id} 的消息时出错: {e}")
                         # 发送错误响应

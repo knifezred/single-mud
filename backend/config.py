@@ -126,7 +126,7 @@ class LogConfig(ConfigSection):
     """日志相关配置"""
 
     def __init__(self):
-        self.LEVEL = "INFO"
+        self.LEVEL = "DEBUG"
         self.FILE = "./game.log"
 
 

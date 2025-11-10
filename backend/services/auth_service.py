@@ -72,12 +72,42 @@ class AuthService:
         try:
             secret_key = cfg.auth.JWT_SECRET_KEY
             algorithm = cfg.auth.JWT_ALGORITHM
-            payload = jwt.decode(token, secret_key, algorithms=[algorithm])
-            self.logger.info(f"JWT 有效载荷: {payload}")
+            
+            # 先不验证过期时间，仅解码来查看内容
+            payload_unverified = jwt.decode(token, options={"verify_signature": False})
+            self.logger.debug(f"JWT 未验证载荷: {payload_unverified}")
+            
+            # 检查过期时间
+            if "exp" in payload_unverified:
+                exp_timestamp = payload_unverified["exp"]
+                exp_time = datetime.fromtimestamp(exp_timestamp)
+                now = datetime.now()
+                time_left = exp_time - now
+                self.logger.debug(f"Token过期时间: {exp_time}, 当前时间: {now}, 剩余时间: {time_left}")
+                
+                if now > exp_time:
+                    self.logger.warning(f"Token已过期，过期时间: {exp_time}")
+            
+            # 正式验证token，忽略iat检查以避免时间同步问题
+            payload = jwt.decode(
+                token, 
+                secret_key, 
+                algorithms=[algorithm],
+                options={
+                    'verify_iat': False,  # 忽略签发时间验证
+                    'verify_exp': True    # 但仍然验证过期时间
+                }
+            )
+            self.logger.debug(f"JWT 验证成功，玩家ID: {payload.get('player_id')}")
             return payload.get("player_id")
         except jwt.ExpiredSignatureError:
+            self.logger.warning("Token已过期")
             return None
-        except jwt.InvalidTokenError:
+        except jwt.InvalidTokenError as e:
+            self.logger.warning(f"Token验证错误: {str(e)}")
+            return None
+        except Exception as e:
+            self.logger.error(f"Token验证过程发生异常: {str(e)}")
             return None
 
     def authenticate_player(
