@@ -12,7 +12,7 @@ import logging
 from typing import Optional
 from managers.player_manager import PlayerManager
 from npc import NPCManager
-from world import World
+from game.world import World
 from core.websocket import WebSocketServer
 from core.message_processor import create_message_processor
 from game.game_command import GameCommandSystem

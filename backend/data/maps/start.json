@@ -2,7 +2,7 @@
   "id": "qingyun_village",
   "name": "青云村",
   "desc": "位于越国边境的普通山村，背靠连绵的黑煞山脉，村中偶有猎户提及山中藏有灵草，却也流传着妖兽出没的传闻",
-  "regions": [
+  "areas": [
     {
       "id": "village_inner",
       "name": "村内区域",

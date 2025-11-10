@@ -159,7 +159,7 @@ class MessageProcessor:
             player = None
             response_data = None
             error_msg = None
-
+            self.logger.info(f"处理登录命令{connection_id}，参数数量: {len(params)}")
             # 根据参数数量判断登录方式
             if len(params) == 1:
                 # Token登录方式

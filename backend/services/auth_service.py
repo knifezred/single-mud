@@ -4,11 +4,12 @@ from datetime import datetime, timedelta
 from models.player import Player
 from managers.player_manager import PlayerManager
 from config import cfg
-
+import logging
 
 class AuthService:
     def __init__(self, player_manager: PlayerManager):
         self.player_manager = player_manager
+        self.logger = logging.getLogger(__name__)
 
     def register_player(self, player_id: str, name: str, password: str) -> bool:
         """注册新玩家账号"""
@@ -72,6 +73,7 @@ class AuthService:
             secret_key = cfg.auth.JWT_SECRET_KEY
             algorithm = cfg.auth.JWT_ALGORITHM
             payload = jwt.decode(token, secret_key, algorithms=[algorithm])
+            self.logger.info(f"JWT 有效载荷: {payload}")
             return payload.get("player_id")
         except jwt.ExpiredSignatureError:
             return None
