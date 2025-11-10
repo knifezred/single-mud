@@ -542,6 +542,7 @@ class Area:
 
 class World:
     def __init__(self):
+
         # 房间字典 {房间ID: 房间对象}
         self.rooms: Dict[str, Room] = {}
 
@@ -550,6 +551,16 @@ class World:
 
         # 传送点 {传送点ID: (房间ID, 目标传送点ID)}
         self.teleporters: Dict[str, Tuple[str, str]] = {}
+
+        # 方向映射字典 - 将英文方向映射为中文
+        self.direction_map = {
+            "north": "北",
+            "south": "南",
+            "east": "东",
+            "west": "西",
+            "up": "上",
+            "down": "下",
+        }
 
         # 世界状态 - 使用配置文件中的默认值
         self.time_of_day = getattr(config, "WORLD_DEFAULT_TIME_OF_DAY", "morning")
@@ -739,11 +750,12 @@ class World:
         """移动玩家"""
         if not player.current_room_id:
             return False, "你不在任何房间中。"
-
+        logger.info(f"玩家 {player.player_id} 尝试向 {direction} 移动")
         current_room = self.get_room(player.current_room_id)
+
         if not current_room:
             return False, "你所在的房间不存在。"
-
+        logger.info(f"可用出口：{current_room.exits}")
         if direction not in current_room.exits:
             return False, f"那个方向没有出口。"
 
@@ -759,8 +771,11 @@ class World:
 
         # 更新玩家位置
         player.current_room_id = new_room_id
-
-        return True, f"你向{direction}走去。\n{new_room.name}\n{new_room.description}"
+        chinese_direction = self.direction_map.get(direction.lower(), direction.upper())
+        return (
+            True,
+            f"你向{chinese_direction}走去。\n你来到了【{new_room.name}】\n{self.get_room_description(new_room.room_id,player,False)}",
+        )
 
     def move_npc(self, npc, direction: str) -> bool:
         """移动NPC"""
@@ -828,18 +843,33 @@ class World:
             if self.day_cycle >= threshold:
                 self.time_of_day = time_period
 
-    def get_room_description(self, room_id: str, player=None) -> str:
+    def get_room_description(self, room_id: str, player=None, show_title=True) -> str:
         """获取房间描述，可以根据玩家状态进行调整"""
         room = self.get_room(room_id)
         if not room:
             return "【前面的区域以后再来探索吧】"
 
-        description = f"{room.name}\n{room.description}\n\n"
+        description = (
+            f"你位于【{room.name}】\n{room.description}\n\n"
+            if show_title
+            else f"{room.description}\n\n"
+        )
 
         # 添加出口信息
         if room.exits:
-            directions = ", ".join(room.exits.keys())
-            description += f"出口: {directions}\n"
+            description += "可前往: "
+            exit_tags = []
+            for direction, target_room_id in room.exits.items():
+                # 获取目标房间名称
+                target_room = self.get_room(target_room_id)
+                target_name = target_room.name if target_room else "未知地点"
+                chinese_direction = self.direction_map.get(
+                    direction.lower(), direction.upper()
+                )
+                exit_tag = f'<move dir="{direction}">{chinese_direction} - {target_name}</move>'
+                exit_tags.append(exit_tag)
+            # 用|符号连接所有出口标签，提高可读性
+            description += " | ".join(exit_tags) + "\n"
 
         # 可以根据玩家属性（如感知）添加更多描述
 

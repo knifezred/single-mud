@@ -11,7 +11,8 @@ const props = defineProps<{
 // 定义组件的事件
 const emit = defineEmits<{
   (e: "typing-complete", messageId: number): void;
-  (e: "optional-action", action: Game.ClientCommand): void;
+  (e: "optional-action", action: Game.ClientMessage): void;
+  (e: "command", command: string): void;
 }>();
 
 // 内容区域的引用，用于自动滚动
@@ -45,8 +46,13 @@ const handleTypingComplete = (messageId: number) => {
   });
 };
 
-const handleAction = (action: Game.ClientCommand) => {
+const handleAction = (action: Game.ClientMessage) => {
   emit("optional-action", action);
+};
+
+// 处理move标签点击事件
+const handleMoveCommand = (direction: string) => {
+  handleAction({ command: "move", params: [direction] });
 };
 
 // 监听消息列表变化，当有新消息时滚动到底部
@@ -63,7 +69,7 @@ watch(
 
 <template>
   <!-- 文字内容区域 - 类似小说阅读排版 -->
-  <div class="rounded-lg p-6">
+  <div class="rounded-lg p-6" id="contentArea">
     <div
       class="font-serif text-content text-text-primary space-y-4"
       ref="contentAreaRef"
@@ -74,21 +80,9 @@ watch(
             :text="message.text"
             v-if="message.isVisible"
             @complete="handleTypingComplete(message.id)"
+            @move="handleMoveCommand"
           />
         </div>
-      </template>
-    </div>
-    <!-- 可交互选项区域 -->
-    <div class="mt-lg space-y-3">
-      <template v-if="actions && actions.length > 0">
-        <button
-          v-for="action in actions"
-          :key="action.text"
-          class="btn-secondary block ma-auto w-full"
-          @click="handleAction(action.command)"
-        >
-          {{ action.text }}
-        </button>
       </template>
     </div>
   </div>

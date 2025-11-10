@@ -34,6 +34,7 @@ declare namespace Game {
     | "help"
     | "look"
     | "go"
+    | "move"
     | "fight"
     | "skill"
     | "bag"

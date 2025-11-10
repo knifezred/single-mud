@@ -15,13 +15,11 @@
           "exits": [
             {
               "direction": "east",
-              "room": "village_street",
-              "desc": "向东进入村内主街"
+              "room": "village_street"
             },
             {
               "direction": "west",
-              "room": "outer_road",
-              "desc": "向西通往外界的土路"
+              "room": "outer_road"
             }
           ],
           "objects": ["decayed_sign", "stone_mill"],
@@ -35,23 +33,19 @@
           "exits": [
             {
               "direction": "west",
-              "room": "village_entrance",
-              "desc": "向西回到村口"
+              "room": "village_entrance"
             },
             {
               "direction": "north",
-              "room": "blacksmith_shop",
-              "desc": "向北进入铁匠铺"
+              "room": "blacksmith_shop"
             },
             {
               "direction": "south",
-              "room": "apothecary",
-              "desc": "向南进入药铺"
+              "room": "apothecary"
             },
             {
               "direction": "east",
-              "room": "village_square",
-              "desc": "向东通往村中心广场"
+              "room": "village_square"
             }
           ],
           "objects": ["well", "horse_trough"],

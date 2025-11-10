@@ -10,11 +10,9 @@ const authStore = useAuthStore();
 const mainContentStore = useMainContentStore();
 const wsStore = useWebSocketStore();
 
-const handleOptionalAction = (cmd: any) => {
+const handleOptionalAction = (cmd: Game.ClientMessage) => {
   // 使用WebSocket store发送玩家动作
-  wsStore.sendMessage({
-    command: cmd as Game.ClientCommand,
-  });
+  wsStore.sendMessage(cmd);
 };
 
 const handleTypingComplete = (messageId: number) => {
@@ -50,7 +48,7 @@ onUnmounted(() => {
           <div class="w-8 h-8 rounded-full bg-gray-600 overflow-hidden">
             <img
               id="character-avatar"
-              :src="authStore.playerInfo.avatar??'/imgs/avatar/default.png'"
+              :src="authStore.playerInfo.avatar ?? '/imgs/avatar/default.png'"
               :alt="authStore.playerInfo.name"
               class="w-full h-full object-cover"
               onerror="this.onerror=null; this.src='/imgs/avatar/default2.png';"
@@ -69,7 +67,9 @@ onUnmounted(() => {
         <div>
           <div class="text-xs text-text-secondary mb-1">气血</div>
           <div class="text-sm font-semibold" id="health-value">
-            {{ authStore.playerInfo.health }}/{{ authStore.playerInfo.max_health }}
+            {{ authStore.playerInfo.health }}/{{
+              authStore.playerInfo.max_health
+            }}
           </div>
         </div>
         <div>
