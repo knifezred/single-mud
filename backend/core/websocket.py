@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import uuid
+import time
 from typing import Dict, List, Set, Optional, Callable, Any
 from models.player import Player
 import websockets
@@ -37,6 +38,11 @@ class WebSocketServer:
         self.active_connections: Dict[str, WebSocketServerProtocol] = {}
         self.connection_to_player: Dict[str, str] = {}  # 连接ID -> 玩家ID
         self.player_to_connection: Dict[str, str] = {}  # 玩家ID -> 连接ID
+        
+        # 重连相关配置
+        self.reconnection_timeout = getattr(cfg.websocket, "RECONNECTION_TIMEOUT", 120)  # 重连窗口（秒）
+        self.recent_disconnections: Dict[str, Dict[str, Any]] = {}  # 最近断开的连接记录
+        self.cleanup_task = None  # 定期清理任务
 
         # 使用全局日志配置
         self.logger = logging.getLogger("WebSocketServer")
@@ -67,6 +73,9 @@ class WebSocketServer:
         # 使用传入的主机和端口，如果没有则使用实例的属性
         host = host or self.host
         port = port or self.port
+        
+        # 启动定期清理任务
+        self.cleanup_task = asyncio.create_task(self._cleanup_expired_disconnections())
 
         async with websockets.serve(
             handler,
@@ -82,6 +91,9 @@ class WebSocketServer:
                 await asyncio.Future()  # 永远等待，直到被取消
             except asyncio.CancelledError:
                 self.logger.info("WebSocket服务器停止")
+                # 取消清理任务
+                if self.cleanup_task:
+                    self.cleanup_task.cancel()
                 raise
 
     async def register_connection(self, websocket: WebSocketServerProtocol) -> tuple[str, Optional[str]]:
@@ -122,6 +134,104 @@ class WebSocketServer:
         self.active_connections[connection_id] = websocket
         return connection_id, token
 
+    async def _cleanup_expired_disconnections(self):
+        """定期清理过期的断开连接记录"""
+        while True:
+            try:
+                current_time = time.time()
+                # 找出所有过期的断开连接
+                expired_players = [
+                    player_id for player_id, info in self.recent_disconnections.items()
+                    if current_time - info["disconnected_at"] > self.reconnection_timeout
+                ]
+                
+                # 清理过期记录
+                for player_id in expired_players:
+                    del self.recent_disconnections[player_id]
+                    self.logger.debug(f"清理过期的重连记录: {player_id}")
+                
+                # 等待一段时间后再次清理
+                await asyncio.sleep(30)
+            except asyncio.CancelledError:
+                self.logger.info("重连记录清理任务已取消")
+                break
+            except Exception as e:
+                self.logger.error(f"清理过期断开连接时出错: {e}")
+                await asyncio.sleep(10)
+    
+    async def _perform_reconnection(self, connection_id: str, player_id: str, token: str, websocket: WebSocketServerProtocol) -> bool:
+        """执行重连逻辑
+        
+        Args:
+            connection_id: 新连接ID
+            player_id: 玩家ID
+            token: 认证令牌
+            websocket: WebSocket连接对象
+            
+        Returns:
+            bool: 是否重连成功
+        """
+        try:
+            # 验证玩家是否在重连窗口内
+            is_in_reconnect_window = player_id in self.recent_disconnections
+            
+            # 确保玩家数据已加载
+            player = self.player_manager.get_player(player_id)
+            if not player:
+                self.logger.info(f"内存中找不到玩家，尝试从存档加载: player_id={player_id}")
+                player = self.player_manager.load_player(player_id)
+            
+            if player:
+                # 移除旧的连接关联（如果有）
+                if player_id in self.player_to_connection:
+                    old_connection_id = self.player_to_connection[player_id]
+                    if old_connection_id in self.connection_to_player:
+                        del self.connection_to_player[old_connection_id]
+                    del self.player_to_connection[player_id]
+                
+                # 更新玩家状态
+                player.is_online = True
+                player.connection_id = connection_id
+                player.last_activity_time = time.time()  # 更新活动时间
+                
+                # 建立新的连接映射
+                self.connection_to_player[connection_id] = player_id
+                self.player_to_connection[player_id] = connection_id
+                
+                # 发送重连成功消息
+                await self.send_message(
+                    connection_id,
+                    {
+                        "type": "reconnect_success", 
+                        "message": "自动重连成功" if is_in_reconnect_window else "会话恢复成功", 
+                        "player_id": player_id,
+                        "player_name": player.name
+                    }
+                )
+                
+                reconnect_type = "重连窗口内" if is_in_reconnect_window else "会话恢复"
+                self.logger.info(f"玩家 {player.name} (ID: {player_id}) {reconnect_type}成功")
+                
+                # 发布重连事件
+                publish_event(
+                    EVENTS["player:reconnect"] if is_in_reconnect_window else EVENTS["player:login"], 
+                    player_id=player_id, 
+                    player=player,
+                    connection_id=connection_id
+                )
+                
+                # 从重连缓存中移除
+                if player_id in self.recent_disconnections:
+                    del self.recent_disconnections[player_id]
+                
+                return True
+            else:
+                self.logger.warning(f"Token验证成功但玩家不存在且无法从存档加载: player_id={player_id}")
+        except Exception as e:
+            self.logger.error(f"执行重连时出错: {e}")
+        
+        return False
+    
     async def handle_connection(self, websocket: WebSocketServerProtocol):
         """
         处理单个WebSocket连接的生命周期
@@ -133,6 +243,9 @@ class WebSocketServer:
         
         # 直接从websocket的request对象获取URL信息
         token = None
+        player_id = None
+        is_reconnecting = False
+        
         try:
             # 尝试从请求头中获取完整URL信息
             if hasattr(websocket, 'request') and websocket.request:
@@ -159,11 +272,6 @@ class WebSocketServer:
         self.active_connections[connection_id] = websocket
         
         try:
-            # 发送欢迎消息给新连接
-            await self.send_message(
-                connection_id, {"type": "welcome", "message": "欢迎来到single mud！"}
-            )
-
             # 发布连接建立事件
             self.publish_connection_event(
                 EVENTS["websocket:connect"],
@@ -185,41 +293,41 @@ class WebSocketServer:
                     self.logger.debug(f"Token验证结果: player_id={player_id}")
                     
                     if player_id:
-                        # 首先检查内存中的玩家
-                        player = self.player_manager.get_player(player_id)
-                        
-                        # 如果内存中找不到，尝试从存档加载
-                        if not player:
-                            self.logger.info(f"内存中找不到玩家，尝试从存档加载: player_id={player_id}")
-                            player = self.player_manager.load_player(player_id)
-                        
-                        if player:
-                            # 设置玩家在线状态并关联连接
-                            player.is_online = True
-                            player.connection_id = connection_id
-                            
-                            # 建立连接和玩家的映射
-                            self.connection_to_player[connection_id] = player_id
-                            self.player_to_connection[player_id] = connection_id
-                            
-                            # 发送重连成功消息
-                            await self.send_message(
-                                connection_id,
-                                {"type": "reconnect_success", "message": "使用token自动重连成功", "player_id": player_id}
-                            )
-                            self.logger.info(f"玩家 {player_id} 通过token成功重连")
-                        else:
-                            self.logger.warning(f"Token验证成功但玩家不存在且无法从存档加载: player_id={player_id}")
-                    else:
-                        self.logger.warning(f"Token验证失败: 无效或已过期")
+                        # 执行重连逻辑
+                        is_reconnecting = await self._perform_reconnection(connection_id, player_id, token, websocket)
                 except Exception as e:
                     self.logger.warning(f"自动重连失败: {e}")
+            
+            # 如果不是重连，发送普通欢迎消息
+            if not is_reconnecting:
+                await self.send_message(
+                    connection_id, {"type": "welcome", "message": "欢迎来到single mud！"}
+                )
 
             # 消息处理循环
             async for message in websocket:
                 # 直接委托消息处理给回调函数
                 if self.message_handler:
                     try:
+                        # 处理显式的重连消息
+                        try:
+                            message_data = json.loads(message)
+                            if message_data.get("type") == "reconnect" and "token" in message_data:
+                                self.logger.debug(f"收到显式重连请求: {connection_id}")
+                                
+                                # 验证token
+                                reconnect_token = message_data["token"]
+                                from services.auth_service import AuthService
+                                auth_service = AuthService(self.player_manager)
+                                reconnect_player_id = auth_service.verify_jwt_token(reconnect_token)
+                                
+                                if reconnect_player_id:
+                                    # 执行重连
+                                    await self._perform_reconnection(connection_id, reconnect_player_id, reconnect_token, websocket)
+                                    continue
+                        except json.JSONDecodeError:
+                            pass  # 不是JSON消息，继续正常处理
+                        
                         # 传递connection_id, message和token给消息处理器
                         await self.message_handler(connection_id, message, token)
                     except Exception as e:
@@ -237,14 +345,25 @@ class WebSocketServer:
             self.logger.warning(f"连接 {connection_id} 关闭: {e}")
         except Exception as e:
             self.logger.error(f"处理连接 {connection_id} 时发生错误: {e}")
+        except websockets.exceptions.ConnectionClosed as e:
+            self.logger.warning(f"连接 {connection_id} 关闭: {e}")
+        except Exception as e:
+            self.logger.error(f"处理连接 {connection_id} 时发生错误: {e}")
         finally:
             # 获取可能关联的玩家ID
             player_id = None
             if connection_id in self.connection_to_player:
                 player_id = self.connection_to_player[connection_id]
+                
+                # 记录断开连接信息（用于重连）
+                self.recent_disconnections[player_id] = {
+                    "disconnected_at": time.time(),
+                    "connection_id": connection_id
+                }
+                self.logger.debug(f"记录玩家断开连接: {player_id}, 重连窗口已打开")
 
             # 调用断开连接处理器
-            if self.disconnect_handler:
+            if self.disconnect_handler and player_id:
                 try:
                     await self.disconnect_handler(connection_id, player_id)
                 except Exception as e:
@@ -346,12 +465,41 @@ class WebSocketServer:
     def stop(self):
         """停止WebSocket服务器"""
         self.logger.info("正在关闭WebSocket服务器...")
+        # 取消清理任务
+        if self.cleanup_task:
+            self.cleanup_task.cancel()
         # 服务器会在gather被取消时自动清理
 
     def _setup_event_publishing(self):
         """设置事件发布机制，专注于WebSocket连接生命周期事件"""
         # 事件发布在handle_connection和close_connection中直接处理
         pass
+    
+    def get_player_connection(self, player_id: str) -> Optional[str]:
+        """获取玩家的当前连接ID
+        
+        Args:
+            player_id: 玩家ID
+            
+        Returns:
+            str or None: 连接ID
+        """
+        return self.player_to_connection.get(player_id)
+    
+    def is_in_reconnect_window(self, player_id: str) -> bool:
+        """检查玩家是否在重连窗口内
+        
+        Args:
+            player_id: 玩家ID
+            
+        Returns:
+            bool: 是否在重连窗口内
+        """
+        if player_id not in self.recent_disconnections:
+            return False
+        
+        disconnection_info = self.recent_disconnections[player_id]
+        return time.time() - disconnection_info["disconnected_at"] <= self.reconnection_timeout
 
     def publish_connection_event(self, event_type, **kwargs):
         """发布WebSocket连接相关事件"""
@@ -363,8 +511,15 @@ class WebSocketServer:
     def shutdown(self):
         """关闭服务器"""
         self.logger.info("正在关闭WebSocket服务器...")
+        
+        # 取消清理任务
+        if self.cleanup_task:
+            self.cleanup_task.cancel()
+        
         # 清理连接和映射
         self.active_connections.clear()
         self.connection_to_player.clear()
+        self.player_to_connection.clear()
+        self.recent_disconnections.clear()
 
         # 可以在这里添加更多清理逻辑

@@ -115,9 +115,11 @@ class GameService:
         # 如果还未初始化，先执行初始化
         if not self.websocket_server:
             self.initialize()
-            if hasattr(self.player_manager, "initialize"):
-                await self.player_manager.initialize()
-            self.logger.info("玩家管理器初始化完成")
+            
+        # 确保玩家数据已加载
+        if hasattr(self.player_manager, "initialize"):
+            await self.player_manager.initialize()
+            self.logger.info("玩家存档数据已加载")
 
         try:
             # 启动WebSocket服务器
@@ -143,11 +145,16 @@ class GameService:
 
         # 关闭玩家管理器
         if self.player_manager:
+            # 保存所有玩家数据
+            try:
+                self.player_manager.save_all_players()
+                self.logger.info("所有玩家数据已保存")
+            except Exception as e:
+                self.logger.error(f"保存玩家数据失败: {e}")
+            
             # 清理所有玩家连接
             for player in self.player_manager.get_online_players():
                 self.player_manager.remove_player_connection(player.player_id)
-            # 可以在这里添加玩家数据保存逻辑
-            pass
 
     def get_service_status(self):
         """

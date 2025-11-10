@@ -50,7 +50,7 @@ onUnmounted(() => {
           <div class="w-8 h-8 rounded-full bg-gray-600 overflow-hidden">
             <img
               id="character-avatar"
-              :src="authStore.playerInfo.avatar"
+              :src="authStore.playerInfo.avatar??'/imgs/avatar/default.png'"
               :alt="authStore.playerInfo.name"
               class="w-full h-full object-cover"
               onerror="this.onerror=null; this.src='/imgs/avatar/default2.png';"
@@ -69,13 +69,13 @@ onUnmounted(() => {
         <div>
           <div class="text-xs text-text-secondary mb-1">气血</div>
           <div class="text-sm font-semibold" id="health-value">
-            {{ authStore.playerInfo.hp }}/{{ authStore.playerInfo.maxHp }}
+            {{ authStore.playerInfo.health }}/{{ authStore.playerInfo.max_health }}
           </div>
         </div>
         <div>
           <div class="text-xs text-text-secondary mb-1">灵力</div>
           <div class="text-sm font-semibold" id="mana-value">
-            {{ authStore.playerInfo.mp }}/{{ authStore.playerInfo.maxMp }}
+            {{ authStore.playerInfo.mana }}/{{ authStore.playerInfo.max_mana }}
           </div>
         </div>
         <div class="flex items-center space-x-4">

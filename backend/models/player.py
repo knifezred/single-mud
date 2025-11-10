@@ -1,7 +1,7 @@
 
 import json
 import time
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Tuple
 from core.events import publish_event, EVENTS
 from config import cfg
 import logging
@@ -16,7 +16,20 @@ except ImportError:
 
 
 class Player:
-    """玩家类"""
+    """玩家类 - 修仙主题增强版"""
+    
+    # 修仙境界列表
+    CULTIVATION_REALMS = [
+        "凡人", "练气", "筑基", "金丹", "元婴", "化神", 
+        "炼虚", "合体", "大乘", "渡劫", "真仙", "金仙", "道祖"
+    ]
+    
+    # 灵根类型
+    SPIRITUAL_ROOTS = ["金", "木", "水", "火", "土", "雷", "风"]
+    
+    # 道途类型
+    DAO_PATHS = ["正道", "魔道", "妖道", "佛道", "鬼道", "剑修"]
+    
     def __init__(self, player_id: str, name: str, password: str = None,
                  initial_experience: int = 0):
         self.logger = logging.getLogger("Player")
@@ -25,16 +38,21 @@ class Player:
         default_mana = getattr(cfg.player, "DEFAULT_MANA", 50)
         default_attack = getattr(cfg.player, "DEFAULT_ATTACK", 10)
         default_defense = getattr(cfg.player, "DEFAULT_DEFENSE", 5)
+        
         # 基本信息
         self.player_id = player_id
         self.name = name
         self.password = password
         self.is_online = True
+        
+        # 创建时间和最后活动时间
+        self.creation_time = time.time()
+        self.last_activity_time = time.time()
 
         # 核心属性 - 使用传入的默认值而非硬编码配置
         self.health = default_health
         self.max_health = default_health
-        self.mana = default_mana
+        self.mana = default_mana  # 可复用为法力/真元
         self.max_mana = default_mana
         self.attack = default_attack
         self.defense = default_defense
@@ -46,6 +64,61 @@ class Player:
         self.current_room_id: Optional[str] = None
         self.status_effects: Dict[str, Dict] = {}  # {效果名称: {持续时间, 参数}}
         self.skills: Dict[str, int] = {}  # {技能名称: 等级}
+        
+        # ======== 修仙主题属性 ========
+        
+        # 境界与修为
+        self.cultivation_level = 0  # 对应CULTIVATION_REALMS的索引
+        self.cultivation_progress = 0  # 当前境界的修为进度
+        self.cultivation_needed = 1000  # 当前境界升级所需修为
+        
+        # 灵气/真元系统
+        self.qi = 0  # 灵气储量
+        self.max_qi = 100  # 最大灵气储量
+        self.qi_regen_rate = 5  # 每秒灵气恢复速度
+        
+        # 灵根系统
+        self.spiritual_roots = {}  # 灵根类型: 资质值 {"金": 80, "木": 60}
+        self.spiritual_root_purity = 0  # 灵根纯净度 (0-100)
+        self.main_element = None  # 主灵根元素
+        
+        # 道途选择
+        self.dao_path = None  # 道途方向
+        self.dao_understanding = 0  # 道途领悟度
+        
+        # 功法系统
+        self.cultivation_methods = {}  # {功法名称: {等级, 熟练度, 效果}}
+        self.spells = {}  # {法术名称: {等级, 消耗, 冷却}}
+        self.special_abilities = {}  # 特殊能力
+        
+        # 修仙资源
+        self.spirit_stones = 0  # 灵石
+        self.herbs = {}  # 草药 {名称: 数量}
+        self.materials = {}  # 材料 {名称: 数量}
+        self.artifacts = []  # 法宝列表
+        
+        # 仙缘与气运
+        self.fortune = 50  # 气运值 (影响各种概率)
+        self.karma = 0  # 因果业力 (影响机缘和天劫强度)
+        self.fate_encounters = []  # 机缘记录
+        
+        # 修仙副业
+        self.alchemy_level = 0  # 炼丹等级
+        self.refining_level = 0  # 炼器等级
+        self.talismans_level = 0  # 制符等级
+        self.formation_level = 0  # 阵法等级
+        
+        # 储物系统
+        self.interspatial_bag = {  # 储物袋
+            "items": [],  # 物品列表
+            "capacity": 100,  # 容量
+            "quality": 1  # 品质等级，影响容量和稳固度
+        }
+        
+        # 修炼状态
+        self.is_meditating = False  # 是否在打坐
+        self.meditation_start_time = None
+        self.current_cultivation_method = None  # 当前主修功法
 
         # 战斗相关
         self.is_in_combat = False
@@ -150,6 +223,392 @@ class Player:
                      max_mana=self.max_mana,
                      attack=self.attack,
                      defense=self.defense)
+    
+    # ======== 修仙主题方法 ========
+    
+    def get_cultivation_realm(self) -> str:
+        """获取当前修仙境界名称"""
+        idx = min(self.cultivation_level, len(self.CULTIVATION_REALMS) - 1)
+        return self.CULTIVATION_REALMS[idx]
+    
+    def cultivate(self, amount: float, method_bonus: float = 1.0) -> float:
+        """进行修炼，增加修为
+        
+        Args:
+            amount: 基础增加的修为
+            method_bonus: 功法加成倍数
+            
+        Returns:
+            float: 实际增加的修为
+        """
+        # 计算实际增加的修为
+        actual_cultivation = amount * method_bonus * (1 + self.fortune / 1000)
+        
+        # 更新修为进度
+        self.cultivation_progress += actual_cultivation
+        self.unsaved_changes = True
+        
+        # 检查是否突破境界
+        breakthrough = False
+        while self.cultivation_progress >= self.cultivation_needed and self.cultivation_level < len(self.CULTIVATION_REALMS) - 1:
+            self.cultivation_progress -= self.cultivation_needed
+            breakthrough = self.breakthrough_realm()
+        
+        return actual_cultivation
+    
+    def breakthrough_realm(self) -> bool:
+        """突破当前境界
+        
+        Returns:
+            bool: 是否突破成功
+        """
+        if self.cultivation_level >= len(self.CULTIVATION_REALMS) - 1:
+            return False
+        
+        # 计算突破成功率 (基础成功率 + 气运加成)
+        base_success_rate = 0.6
+        fortune_bonus = self.fortune / 1000
+        success_rate = min(base_success_rate + fortune_bonus, 0.95)
+        
+        # 检查是否成功突破
+        import random
+        if random.random() < success_rate:
+            self.cultivation_level += 1
+            
+            # 境界提升带来的属性增强
+            enhancement_factor = 1.5 + (self.cultivation_level * 0.1)
+            self.max_health = int(self.max_health * enhancement_factor)
+            self.health = self.max_health
+            self.max_mana = int(self.max_mana * enhancement_factor)
+            self.mana = self.max_mana
+            self.max_qi = int(self.max_qi * enhancement_factor)
+            self.qi = self.max_qi
+            
+            # 更新下一级所需修为
+            self.cultivation_needed = int(self.cultivation_needed * 2.5)
+            
+            # 发布突破事件
+            publish_event(
+                EVENTS['player:realm_breakthrough'],
+                player_id=self.player_id,
+                new_realm=self.get_cultivation_realm(),
+                old_level=self.cultivation_level - 1,
+                new_level=self.cultivation_level
+            )
+            
+            return True
+        else:
+            # 突破失败，消耗部分修为和气运
+            self.cultivation_progress = int(self.cultivation_progress * 0.5)
+            self.fortune = max(0, self.fortune - 5)
+            
+            # 发布突破失败事件
+            publish_event(
+                EVENTS['player:realm_breakthrough_failed'],
+                player_id=self.player_id,
+                current_realm=self.get_cultivation_realm()
+            )
+            
+            return False
+    
+    def start_meditation(self, method: str = None) -> bool:
+        """开始打坐修炼
+        
+        Args:
+            method: 使用的修炼功法
+            
+        Returns:
+            bool: 是否开始成功
+        """
+        if self.is_meditating:
+            return False
+        
+        self.is_meditating = True
+        self.meditation_start_time = time.time()
+        self.current_cultivation_method = method
+        
+        # 发布打坐开始事件
+        publish_event(
+            EVENTS['player:meditation_start'],
+            player_id=self.player_id,
+            method=method
+        )
+        
+        return True
+    
+    def stop_meditation(self) -> Tuple[float, float]:
+        """停止打坐修炼
+        
+        Returns:
+            Tuple[float, float]: (打坐持续时间, 获得的修为)
+        """
+        if not self.is_meditating or not self.meditation_start_time:
+            return 0, 0
+        
+        # 计算打坐时间
+        meditate_time = time.time() - self.meditation_start_time
+        
+        # 计算获得的修为
+        base_cultivation = meditate_time * 2  # 基础每秒2点修为
+        
+        # 功法加成
+        method_bonus = 1.0
+        if self.current_cultivation_method and self.current_cultivation_method in self.cultivation_methods:
+            method_level = self.cultivation_methods[self.current_cultivation_method].get('level', 1)
+            method_bonus = 1.0 + (method_level * 0.1)
+        
+        # 灵根加成
+        if self.main_element:
+            method_bonus *= 1.1
+        
+        # 计算实际获得的修为
+        gained_cultivation = self.cultivate(base_cultivation, method_bonus)
+        
+        # 重置修炼状态
+        self.is_meditating = False
+        self.meditation_start_time = None
+        
+        # 发布打坐结束事件
+        publish_event(
+            EVENTS['player:meditation_stop'],
+            player_id=self.player_id,
+            duration=meditate_time,
+            cultivation_gained=gained_cultivation
+        )
+        
+        return meditate_time, gained_cultivation
+    
+    def add_spiritual_root(self, element: str, quality: int):
+        """添加或提升灵根资质
+        
+        Args:
+            element: 灵根元素
+            quality: 灵根资质值
+        """
+        if element not in self.SPIRITUAL_ROOTS:
+            return
+        
+        self.spiritual_roots[element] = quality
+        self.unsaved_changes = True
+        
+        # 更新主灵根
+        if not self.main_element or quality > self.spiritual_roots.get(self.main_element, 0):
+            self.main_element = element
+    
+    def choose_dao_path(self, dao_path: str) -> bool:
+        """选择道途
+        
+        Args:
+            dao_path: 道途类型
+            
+        Returns:
+            bool: 是否选择成功
+        """
+        if dao_path not in self.DAO_PATHS or self.dao_path:
+            return False
+        
+        self.dao_path = dao_path
+        self.dao_understanding = 0
+        self.unsaved_changes = True
+        
+        # 根据道途获得初始加成
+        if dao_path == "剑修":
+            self.attack += 5
+        elif dao_path == "佛道":
+            self.defense += 5
+        elif dao_path == "魔道":
+            self.mana += 20
+        
+        return True
+    
+    def add_cultivation_method(self, method_name: str, base_info: Dict[str, Any]):
+        """学习修炼功法
+        
+        Args:
+            method_name: 功法名称
+            base_info: 功法基础信息
+        """
+        self.cultivation_methods[method_name] = {
+            "level": 1,
+            "proficiency": 0,
+            "max_proficiency": 1000,
+            "effects": base_info.get("effects", {})
+        }
+        self.unsaved_changes = True
+    
+    def learn_spell(self, spell_name: str, spell_info: Dict[str, Any]):
+        """学习法术
+        
+        Args:
+            spell_name: 法术名称
+            spell_info: 法术信息
+        """
+        self.spells[spell_name] = {
+            "level": 1,
+            "cost": spell_info.get("cost", 10),
+            "cooldown": spell_info.get("cooldown", 5),
+            "last_used": 0,
+            "effects": spell_info.get("effects", {})
+        }
+        self.unsaved_changes = True
+    
+    def use_spell(self, spell_name: str, target=None) -> bool:
+        """使用法术
+        
+        Args:
+            spell_name: 法术名称
+            target: 目标
+            
+        Returns:
+            bool: 是否释放成功
+        """
+        if spell_name not in self.spells:
+            return False
+        
+        spell = self.spells[spell_name]
+        current_time = time.time()
+        
+        # 检查冷却
+        if current_time - spell["last_used"] < spell["cooldown"]:
+            return False
+        
+        # 检查灵气/法力消耗
+        if self.mana < spell["cost"]:
+            return False
+        
+        # 消耗法力
+        self.use_mana(spell["cost"])
+        
+        # 更新使用时间
+        spell["last_used"] = current_time
+        
+        # 增加熟练度
+        spell["level"] = min(spell["level"] + 0.01, 10)  # 上限10级
+        
+        # 发布法术释放事件
+        publish_event(
+            EVENTS['player:cast_spell'],
+            player_id=self.player_id,
+            spell_name=spell_name,
+            target=target
+        )
+        
+        return True
+    
+    def add_artifact(self, artifact_info: Dict[str, Any]):
+        """获得法宝
+        
+        Args:
+            artifact_info: 法宝信息
+        """
+        self.artifacts.append(artifact_info)
+        self.unsaved_changes = True
+    
+    def refine_artifact(self, artifact_index: int, materials: Dict[str, int]) -> bool:
+        """炼器
+        
+        Args:
+            artifact_index: 要炼制的法宝索引
+            materials: 所需材料
+            
+        Returns:
+            bool: 是否炼制成功
+        """
+        # 检查材料是否足够
+        for material, required_amount in materials.items():
+            if self.materials.get(material, 0) < required_amount:
+                return False
+        
+        # 扣除材料
+        for material, required_amount in materials.items():
+            self.materials[material] -= required_amount
+        
+        # 计算成功率
+        base_success = 0.7 + (self.refining_level * 0.03)
+        fortune_bonus = self.fortune / 1000
+        success_rate = min(base_success + fortune_bonus, 0.95)
+        
+        import random
+        if random.random() < success_rate:
+            # 炼制成功
+            if artifact_index < len(self.artifacts):
+                # 提升现有法宝品质
+                self.artifacts[artifact_index]["quality"] = min(
+                    self.artifacts[artifact_index].get("quality", 1) + 1,
+                    10
+                )
+                
+                # 提升炼器等级
+                self.refining_level = min(self.refining_level + 0.5, 10)
+                
+                return True
+        
+        return False
+    
+    def refine_pill(self, pill_type: str, ingredients: Dict[str, int]) -> bool:
+        """炼丹
+        
+        Args:
+            pill_type: 丹药类型
+            ingredients: 所需材料
+            
+        Returns:
+            bool: 是否炼制成功
+        """
+        # 检查材料是否足够
+        for herb, required_amount in ingredients.items():
+            if self.herbs.get(herb, 0) < required_amount:
+                return False
+        
+        # 扣除材料
+        for herb, required_amount in ingredients.items():
+            self.herbs[herb] -= required_amount
+        
+        # 计算成功率
+        base_success = 0.6 + (self.alchemy_level * 0.04)
+        fortune_bonus = self.fortune / 1000
+        success_rate = min(base_success + fortune_bonus, 0.95)
+        
+        import random
+        if random.random() < success_rate:
+            # 炼丹成功
+            pill_quality = random.randint(1, 10)
+            
+            # 提升炼丹等级
+            self.alchemy_level = min(self.alchemy_level + 0.8, 10)
+            
+            # 添加丹药到储物袋
+            self.interspatial_bag["items"].append({
+                "type": "pill",
+                "name": pill_type,
+                "quality": pill_quality
+            })
+            
+            return True
+        
+        return False
+    
+    def increase_fortune(self, amount: int):
+        """增加气运值
+        
+        Args:
+            amount: 增加的气运值
+        """
+        self.fortune = min(self.fortune + amount, 100)
+        self.unsaved_changes = True
+    
+    def increase_karma(self, amount: int):
+        """增加因果业力
+        
+        Args:
+            amount: 增加的业力值
+        """
+        self.karma += amount
+        self.unsaved_changes = True
+    
+    def update_activity_time(self):
+        """更新最后活动时间"""
+        self.last_activity_time = time.time()
 
     def die(self, source=None):
         """处理玩家死亡"""
@@ -257,7 +716,35 @@ class Player:
             "is_in_combat": self.is_in_combat,
             "combat_target": self.combat_target,
             "last_save_time": self.last_save_time,
-            "version": "1.0"  # 数据版本，用于未来兼容性
+            "version": "1.1",  # 数据版本，用于未来兼容性
+            # 修仙主题属性
+            "creation_time": self.creation_time,
+            "last_activity_time": self.last_activity_time,
+            "cultivation_level": self.cultivation_level,
+            "cultivation_progress": self.cultivation_progress,
+            "cultivation_needed": self.cultivation_needed,
+            "qi": self.qi,
+            "max_qi": self.max_qi,
+            "qi_regen_rate": self.qi_regen_rate,
+            "spiritual_roots": self.spiritual_roots,
+            "spiritual_root_purity": self.spiritual_root_purity,
+            "main_element": self.main_element,
+            "dao_path": self.dao_path,
+            "dao_understanding": self.dao_understanding,
+            "cultivation_methods": self.cultivation_methods,
+            "spells": self.spells,
+            "special_abilities": self.special_abilities,
+            "spirit_stones": self.spirit_stones,
+            "herbs": self.herbs,
+            "materials": self.materials,
+            "artifacts": self.artifacts,
+            "fortune": self.fortune,
+            "karma": self.karma,
+            "alchemy_level": self.alchemy_level,
+            "refining_level": self.refining_level,
+            "talismans_level": self.talismans_level,
+            "formation_level": self.formation_level,
+            "interspatial_bag": self.interspatial_bag
         }
 
     @classmethod
@@ -293,6 +780,40 @@ class Player:
         
         # 设置为离线状态，等待连接时更新
         player.is_online = False
+        
+        # 加载修仙主题属性（版本兼容处理）
+        if player_data.get("version", "1.0") >= "1.1" or "cultivation_level" in player_data:
+            player.creation_time = player_data.get("creation_time", time.time())
+            player.last_activity_time = player_data.get("last_activity_time", time.time())
+            player.cultivation_level = player_data.get("cultivation_level", 0)
+            player.cultivation_progress = player_data.get("cultivation_progress", 0)
+            player.cultivation_needed = player_data.get("cultivation_needed", 1000)
+            player.qi = player_data.get("qi", 0)
+            player.max_qi = player_data.get("max_qi", 100)
+            player.qi_regen_rate = player_data.get("qi_regen_rate", 5)
+            player.spiritual_roots = player_data.get("spiritual_roots", {})
+            player.spiritual_root_purity = player_data.get("spiritual_root_purity", 0)
+            player.main_element = player_data.get("main_element", None)
+            player.dao_path = player_data.get("dao_path", None)
+            player.dao_understanding = player_data.get("dao_understanding", 0)
+            player.cultivation_methods = player_data.get("cultivation_methods", {})
+            player.spells = player_data.get("spells", {})
+            player.special_abilities = player_data.get("special_abilities", {})
+            player.spirit_stones = player_data.get("spirit_stones", 0)
+            player.herbs = player_data.get("herbs", {})
+            player.materials = player_data.get("materials", {})
+            player.artifacts = player_data.get("artifacts", [])
+            player.fortune = player_data.get("fortune", 50)
+            player.karma = player_data.get("karma", 0)
+            player.alchemy_level = player_data.get("alchemy_level", 0)
+            player.refining_level = player_data.get("refining_level", 0)
+            player.talismans_level = player_data.get("talismans_level", 0)
+            player.formation_level = player_data.get("formation_level", 0)
+            player.interspatial_bag = player_data.get("interspatial_bag", {
+                "items": [],
+                "capacity": 100,
+                "quality": 1
+            })
         
         return player
 

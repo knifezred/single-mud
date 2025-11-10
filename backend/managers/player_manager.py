@@ -94,52 +94,161 @@ class PlayerManager:
         self.logger.info("自动保存系统已启动")
         
     def _auto_save_players(self):
-        """自动保存所有玩家数据"""
-        with self.player_lock:
-            player_count = len(self.players)
-            self.logger.info(f"开始自动保存 {player_count} 个玩家的数据")
-            
-            # 当没有玩家时直接返回，避免max_workers=0错误
-            if player_count == 0:
-                return
-            
-            # 使用线程池并行保存
-            with ThreadPoolExecutor(max_workers=min(5, player_count)) as executor:
-                results = list(executor.map(self.save_player, self.players.values()))
-            
-            success_count = sum(results)
-            self.logger.info(f"自动保存完成: {success_count}/{len(self.players)} 个玩家保存成功")
-            
-    def shutdown(self):
-        """关闭玩家管理器，保存所有玩家数据"""
-        self.logger.info("正在关闭玩家管理器并保存所有玩家数据...")
+        """自动保存所有玩家数据
         
-        with self.player_lock:
-            saved_count = 0
-            total_count = len(self.players)
+        这个方法在独立的线程中运行，定期保存玩家数据
+        """
+        # 检查是否有玩家需要保存
+        # 防止空线程池调用max_workers导致错误
+        while not hasattr(self, '_auto_save_stop_event') or not self._auto_save_stop_event.is_set():
+            try:
+                # 等待保存间隔时间
+                if hasattr(self, '_auto_save_stop_event') and hasattr(self, '_auto_save_interval'):
+                    self._auto_save_stop_event.wait(self._auto_save_interval)
+                else:
+                    time.sleep(60)  # 默认等待60秒
+                
+                # 检查是否应该停止
+                if hasattr(self, '_auto_save_stop_event') and self._auto_save_stop_event.is_set():
+                    break
+                
+                # 使用线程池进行保存操作，避免阻塞
+                saved_count = self._save_modified_players()
+                if saved_count > 0:
+                    self.logger.debug(f"自动保存完成，保存了 {saved_count} 个玩家")
+                    
+            except Exception as e:
+                self.logger.error(f"自动保存线程发生异常: {e}")
+                # 短暂休眠避免异常风暴
+                time.sleep(1)
+    
+    def _save_modified_players(self):
+        """智能保存已修改的玩家数据
+        
+        只保存那些可能有变化的玩家，如在线玩家或近期有活动的玩家
+        优化数据存储效率，减少不必要的保存操作
+        
+        Returns:
+            int: 成功保存的玩家数量
+        """
+        if not self.archive_manager:
+            return 0
             
-            for player in self.players.values():
+        current_time = time.time()
+        saved_count = 0
+        
+        # 优先保存在线玩家和最近有活动的玩家
+        for player_id, player in self.players.items():
+            # 保存条件：在线玩家 或 最后活动时间在5分钟内
+            if (player.is_online or 
+                (hasattr(player, 'last_activity_time') and 
+                 current_time - player.last_activity_time < 300)):
                 if self.save_player(player):
                     saved_count += 1
+        
+        return saved_count
             
-            self.logger.info(f"关闭完成: {saved_count}/{total_count} 个玩家数据已保存")
+    async def initialize(self):
+        """初始化玩家管理器
+        
+        在服务启动时自动加载所有已保存的玩家数据
+        这是对game_service.py中调用的initialize方法的实现
+        """
+        if not self.archive_manager:
+            self.logger.warning("存档管理器不可用，跳过玩家数据加载")
+            return
+            
+        try:
+            # 列出所有存档
+            all_saves = self.archive_manager.list_saves()
+            loaded_count = 0
+            
+            # 加载所有玩家存档
+            for save_info in all_saves:
+                if save_info.get("save_name", "").startswith("player_"):
+                    try:
+                        # 加载玩家数据
+                        save_data = self.archive_manager.load_game(save_id=save_info["save_id"])
+                        if save_data and save_data.get("type") == "player":
+                            player_dict = save_data.get("player_data")
+                            if player_dict:
+                                player_id = player_dict["player_id"]
+                                # 创建玩家对象
+                                player = Player.from_dict(player_dict, player_id)
+                                # 添加到玩家管理器
+                                self.players[player_id] = player
+                                player.is_online = False  # 确保初始状态为离线
+                                loaded_count += 1
+                    except Exception as e:
+                        self.logger.error(f"加载玩家存档失败 (ID: {save_info.get('save_id')}): {e}")
+            
+            self.logger.info(f"成功加载 {loaded_count} 个玩家存档")
+            
+        except Exception as e:
+            self.logger.error(f"初始化玩家管理器失败: {e}")
+    
+    def shutdown(self):
+        """关闭玩家管理器
+        
+        清理所有资源，包括停止自动保存线程和关闭存档管理器
+        """
+        # 取消事件订阅
+        self._unsubscribe_events()
+        
+        # 停止自动保存
+        if hasattr(self, '_auto_save_stop_event'):
+            self._auto_save_stop_event.set()
+        if hasattr(self, '_auto_save_thread') and self._auto_save_thread and self._auto_save_thread.is_alive():
+            self._auto_save_thread.join(timeout=2.0)
+            if self._auto_save_thread.is_alive():
+                print("自动保存线程无法正常关闭")
+        
+        # 保存所有玩家数据
+        self.save_all_players()
+        
+        # 关闭线程池
+        if hasattr(self, '_executor') and self._executor:
+            self._executor.shutdown(wait=True)
+        
+        # 清理玩家数据
+        self.players.clear()
+        self.connection_to_player.clear()
+        self.player_to_connection.clear()
 
     def add_player_by_credentials(self, username: str, password: str = None) -> Player:
-        """创建并添加新玩家"""
-        # 生成唯一ID
+        """根据用户名和密码添加新玩家
+        
+        Args:
+            username: 用户名
+            password: 密码（可选）
+            
+        Returns:
+            Player: 新创建的玩家对象
+        """
+        # 检查用户名是否已存在
+        existing_player = self.get_player_by_name(username)
+        if existing_player:
+            return existing_player
+            
+        # 创建新玩家
         player_id = str(uuid.uuid4())
-        # 创建玩家对象 - 注入配置
         player = Player(
             player_id=player_id,
             name=username,
             password=password,
         )
+        
+        # 添加元数据
+        player.creation_time = time.time()
+        player.last_activity_time = player.creation_time
+        
         # 添加到管理器
-        self.players[player_id] = player
+        self.add_player(player)
         
         # 保存新玩家
-        self.save_player(player)
-
+        if _HAS_ARCHIVE_MANAGER and self.archive_manager:
+            self.save_player(player)
+            
         return player
 
     def remove_player(self, player_id: str) -> bool:
@@ -250,7 +359,11 @@ class PlayerManager:
         return self.player_to_connection.get(player_id)
 
     def remove_player_connection(self, player_id: str):
-        """移除玩家与连接的关联"""
+        """移除玩家与连接的关联
+        
+        Args:
+            player_id: 玩家ID
+        """
         if player_id in self.player_to_connection:
             connection_id = self.player_to_connection[player_id]
             del self.player_to_connection[player_id]
@@ -261,6 +374,7 @@ class PlayerManager:
         if player_id in self.players:
             player = self.players[player_id]
             player.is_online = False
+            player.last_activity_time = time.time()
             # 玩家离线时自动保存
             self.save_player(player)
 
@@ -337,15 +451,23 @@ class PlayerManager:
                 "player_data": player.to_dict()
             }
             
-            # 使用玩家ID作为存档名称，确保唯一性
+            # 记录最后保存时间
+            player.last_save_time = player_save_data["timestamp"]
+            
+            # 使用完整玩家ID作为存档ID确保唯一性，但文件名使用前8位以保持兼容性
             save_name = f"player_{player.player_id[:8]}"
             
             # 保存到存档系统
-            save_info = self.archive_manager.save_game(player_save_data, save_name)
+            save_info = self.archive_manager.save_game(
+                game_data=player_save_data, 
+                save_name=save_name,
+                save_id=player.player_id  # 传递完整player_id作为save_id
+            )
+            
             return save_info is not None
             
         except Exception as e:
-            print(f"Failed to save player {player.player_id}: {e}")
+            self.logger.error(f"保存玩家 {player.player_id} 失败: {e}")
             return False
     
     def load_player(self, player_id: str) -> Optional[Player]:

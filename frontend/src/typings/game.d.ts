@@ -10,13 +10,13 @@ declare namespace Game {
     /** Player sect */
     sect: string;
     /** Player hp */
-    hp: number;
+    health: number;
     /** Player max hp */
-    maxHp: number;
+    max_health: number;
     /** Player mp */
-    mp: number;
+    mana: number;
     /** Player max mp */
-    maxMp: number;
+    max_mana: number;
     /** Player exp */
     exp: number;
     /** Player level */
