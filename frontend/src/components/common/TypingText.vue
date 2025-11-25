@@ -31,15 +31,7 @@ const formattedDisplayedText = computed(() => {
   // 首先替换换行符为<br>
   let text = displayedText.value.replace(/\n/g, "<br>");
 
-  // 美化move标签，添加样式类
-  text = text.replace(
-    /<move dir="([^"]+)">([^<]+)<\/move>/g,
-    '<span class="move-tag" data-direction="$1">$2</span>'
-  );
-
-  if (isClean.value) {
-    text = text.replace(/<span[^>]*>(.*?)<\/span>/gs, "$1");
-  }
+  // 移除isClean逻辑，保留所有标签
   return text;
 });
 
@@ -47,31 +39,52 @@ const formattedDisplayedText = computed(() => {
 const handleMoveClick = (event: MouseEvent) => {
   const target = event.target as HTMLElement;
   if (target.classList.contains("move-tag")) {
-    const direction = target.getAttribute("data-direction");
+    const direction = target.getAttribute("data-target");
 
     if (direction) {
-      isClean.value = true;
       emit("move", direction);
     }
   }
 };
 
-// 打字机效果实现
+// 打字机效果实现 - 改进版本，支持HTML标签
 const startTyping = () => {
   if (!props.text) return;
   isClean.value = false;
-  let index = 0;
+  let currentIndex = 0;
   const speed = props.speed || 30; // 默认打字速度
+  const text = props.text;
 
-  typeInterval = window.setInterval(() => {
-    if (index < props.text.length) {
-      displayedText.value = props.text.substring(0, index + 1);
-      index++;
-    } else {
+  // 解析文本，识别HTML标签
+  const parseText = () => {
+    // 如果到达文本末尾，完成打字效果
+    if (currentIndex >= text.length) {
       isComplete.value = true;
       stopTyping();
+      return;
     }
-  }, speed);
+
+    // 检查当前位置是否是HTML标签的开始
+    if (text[currentIndex] === '<') {
+      // 查找标签的结束位置
+      const endIndex = text.indexOf('>', currentIndex);
+      if (endIndex !== -1) {
+        // 完整显示整个标签
+        currentIndex = endIndex + 1;
+        displayedText.value = text.substring(0, currentIndex);
+      } else {
+        // 如果没有找到结束标签，则正常逐字符添加
+        currentIndex++;
+        displayedText.value = text.substring(0, currentIndex);
+      }
+    } else {
+      // 非标签内容，正常逐字符添加
+      currentIndex++;
+      displayedText.value = text.substring(0, currentIndex);
+    }
+  };
+
+  typeInterval = window.setInterval(parseText, speed);
 };
 
 // 停止打字效果

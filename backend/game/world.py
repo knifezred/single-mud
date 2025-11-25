@@ -426,9 +426,11 @@ class Room:
         # 房间出口 {方向: 目标房间ID}
         self.exits: Dict[str, str] = {}
 
-        # 房间中的物品列表
-        self.items: List[str] = []
+        # 房间中的物品列表 {物品ID: 物品对象}
+        self.items: Dict[str, Any] = {}
 
+        # 房间中的NPC列表 {NPC ID: NPC对象}
+        self.npcs: Dict[str, Any] = {}
         # 房间特殊属性
         self.properties: Dict[str, Any] = {}
 
@@ -446,15 +448,27 @@ class Room:
             return True
         return False
 
-    def add_item(self, item_id: str):
+    def add_item(self, item_id: str, item_obj: Any = None):
         """添加物品到房间"""
-        if item_id not in self.items:
-            self.items.append(item_id)
+        # 如果提供了物品对象，则存储对象；否则存储None作为占位符
+        self.items[item_id] = item_obj
 
     def remove_item(self, item_id: str) -> bool:
         """从房间移除物品"""
         if item_id in self.items:
-            self.items.remove(item_id)
+            del self.items[item_id]
+            return True
+        return False
+
+    def add_npc(self, npc_id: str, npc_obj: Any = None):
+        """添加NPC到房间"""
+        # 如果提供了NPC对象，则存储对象；否则存储None作为占位符
+        self.npcs[npc_id] = npc_obj
+
+    def remove_npc(self, npc_id: str) -> bool:
+        """从房间移除NPC"""
+        if npc_id in self.npcs:
+            del self.npcs[npc_id]
             return True
         return False
 
@@ -774,7 +788,7 @@ class World:
         chinese_direction = self.direction_map.get(direction.lower(), direction.upper())
         return (
             True,
-            f"你向{chinese_direction}走去。\n你来到了【{new_room.name}】\n{self.get_room_description(new_room.room_id,player,False)}",
+            f"你向{chinese_direction}走去，来到了【{new_room.name}】\n{self.get_room_description(new_room.room_id,player,False)}",
         )
 
     def move_npc(self, npc, direction: str) -> bool:
@@ -855,6 +869,24 @@ class World:
             else f"{room.description}\n\n"
         )
 
+        # 添加NPC信息
+        if room.npcs:
+            description += "这里有: "
+            npc_tags = []
+            for npc in room.npcs:
+                npc_tag = f'<span class="npc-tag" data-target="{npc.npc_id}">{npc.name}</span>'
+                npc_tags.append(npc_tag)
+            description += " | ".join(npc_tags) + "\n"
+        
+        # 添加物品信息
+        if room.items:
+            description += "这里有: "
+            item_tags = []
+            for item in room.items:
+                item_tag = f'<span class="item-tag" data-target="{item}">{item}</span>'
+                item_tags.append(item_tag)
+            description += " | ".join(item_tags) + "\n"
+
         # 添加出口信息
         if room.exits:
             description += "可前往: "
@@ -866,7 +898,7 @@ class World:
                 chinese_direction = self.direction_map.get(
                     direction.lower(), direction.upper()
                 )
-                exit_tag = f'<move dir="{direction}">{chinese_direction} - {target_name}</move>'
+                exit_tag = f'<span class="move-tag" data-target="{direction}">{chinese_direction} - {target_name}</span>'
                 exit_tags.append(exit_tag)
             # 用|符号连接所有出口标签，提高可读性
             description += " | ".join(exit_tags) + "\n"
