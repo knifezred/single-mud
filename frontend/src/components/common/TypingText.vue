@@ -17,6 +17,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   complete: [];
   move: [direction: string];
+  update: [];
 }>();
 // 组件状态
 const displayedText = ref("");
@@ -56,33 +57,36 @@ const startTyping = () => {
   const text = props.text;
 
   // 解析文本，识别HTML标签
-  const parseText = () => {
-    // 如果到达文本末尾，完成打字效果
-    if (currentIndex >= text.length) {
-      isComplete.value = true;
-      stopTyping();
-      return;
-    }
+    const parseText = () => {
+      // 如果到达文本末尾，完成打字效果
+      if (currentIndex >= text.length) {
+        isComplete.value = true;
+        stopTyping();
+        return;
+      }
 
-    // 检查当前位置是否是HTML标签的开始
-    if (text[currentIndex] === '<') {
-      // 查找标签的结束位置
-      const endIndex = text.indexOf('>', currentIndex);
-      if (endIndex !== -1) {
-        // 完整显示整个标签
-        currentIndex = endIndex + 1;
-        displayedText.value = text.substring(0, currentIndex);
+      // 检查当前位置是否是HTML标签的开始
+      if (text[currentIndex] === '<') {
+        // 查找标签的结束位置
+        const endIndex = text.indexOf('>', currentIndex);
+        if (endIndex !== -1) {
+          // 完整显示整个标签
+          currentIndex = endIndex + 1;
+          displayedText.value = text.substring(0, currentIndex);
+        } else {
+          // 如果没有找到结束标签，则正常逐字符添加
+          currentIndex++;
+          displayedText.value = text.substring(0, currentIndex);
+        }
       } else {
-        // 如果没有找到结束标签，则正常逐字符添加
+        // 非标签内容，正常逐字符添加
         currentIndex++;
         displayedText.value = text.substring(0, currentIndex);
       }
-    } else {
-      // 非标签内容，正常逐字符添加
-      currentIndex++;
-      displayedText.value = text.substring(0, currentIndex);
-    }
-  };
+      
+      // 每次更新后发出更新事件，用于实时滚动
+      emit('update');
+    };
 
   typeInterval = window.setInterval(parseText, speed);
 };
